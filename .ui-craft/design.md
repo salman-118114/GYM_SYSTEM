@@ -1,0 +1,25 @@
+# Gym demo: design decisions
+- App, not a marketing site. Phone first; the owner should understand the day in 10 seconds.
+- Today is an owner dashboard: key numbers, month vs last month, profit, follow ups, check-ins, members. The earlier barbell graphic was dropped at the user's request for clear dashboard information.
+- One accent colour for data; last month is a dashed neutral line. No chart needs colour alone.
+- Profit is owner-only. Sample date is fixed so the numbers agree.
+- Client differences live only in `gyms.js` (name, rules, messages) and `themes.css` (tokens). Screens are shared.
+- Green, amber and red always mean active, needs attention and overdue/expired, and always appear with words.
+- Part-paid renewals become dues.
+- Pages: index (owner), gate (public kiosk), member (personal pass). shared.js holds the store and check-in rules.
+- The gate shows first name only and never says why someone must see the desk. Result colours are fixed across gyms.
+- QR and link contain only a random code. No door lock in this version.
+- Reminders are simulated; sample data has no phone numbers.
+
+- Add member is one screen (details, plan, payment), then the QR. No plan is preselected, so nobody is charged for the wrong one. Unpaid balance goes to dues. Plan prices are per gym in `gyms.js`.
+- Names accept letters only, because they are placed into every page's HTML.
+- Discounts: staff lower the price at joining or renewal and must give a reason. No approval or login, so who gave it is not recorded. Reasons are per gym in `gyms.js`. Collected money is already after discounts; never subtract them from profit. Dues cannot be discounted.
+- Free text typed by staff goes through `esc()` before display.
+- Members: one page, list plus `?id=` profile. Search text stays in browser history state, never in the address. Resending sends the same QR; it does not cancel the old one. Sample people are generated in `data.js` so list counts match the dashboard.
+- Collect and Renew share `pay.js` on the dashboard and profiles. Renewing early adds to the days left; renewing after the plan ended starts today and counts the member as active and renewed. One due per member: new balances add to it.
+- Renewals can switch to any plan; the last plan is preselected. The member has one plan and one expiry date, so an early switch adds the new plan's days to the days left.
+- Version 1 pages: Today, Members/profile, Add member, Gate, Dues, More (Cash closing, Expenses, Reports, Settings). One menu, drawn by `shared.js`.
+- Each gym has its own stored data. Settings override `gyms.js` per gym; colours and fonts stay in `themes.css`.
+- Owner / Front desk switch only hides things (profit, reports, settings, monthly spending). It is not security; that needs logins.
+- Cash closing asks for the count before showing the expected amount. A difference needs a reason.
+- Expiring, ended and absent lists are worked out from people in `LISTS`, never stored.

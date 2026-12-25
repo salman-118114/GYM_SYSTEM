@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en-IN" data-gym="iron">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Add member</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;500;600&family=Bricolage+Grotesque:wght@500..700&family=Figtree:wght@400..600&display=swap">
+<link rel="stylesheet" href="themes.css"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="pages.css">
+</head>
+<body data-page="add.html">
+<div class="preview" id="demo"></div>
+<div class="join">
+  <header class="top">
+    <a class="btn soft back" href="index.html" aria-label="Back to dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <div><h1 id="title" tabindex="-1">Add member</h1><p id="gym"></p></div>
+  </header>
+
+  <form id="form" class="join-grid" novalidate autocomplete="off">
+    <div class="join-main">
+      <section class="card" aria-labelledby="who-title">
+        <h2 id="who-title">Member</h2>
+        <label class="field" for="name">Full name</label>
+        <input class="text" id="name" name="name" autocapitalize="words" maxlength="60" aria-describedby="name-error name-hint">
+        <p class="error" id="name-error"></p><p class="hint" id="name-hint" role="status"></p>
+        <label class="field" for="phone">WhatsApp number</label>
+        <div class="phone"><span aria-hidden="true">+91</span><input class="text num" id="phone" name="phone" type="tel" inputmode="tel" maxlength="17" aria-describedby="phone-error phone-hint"></div>
+        <p class="error" id="phone-error"></p><p class="hint" id="phone-hint" role="status"></p>
+      </section>
+      <section class="card">
+        <fieldset aria-describedby="plan-error"><legend>Plan</legend><div class="choices plan-choices num" id="plan-choices"></div></fieldset>
+        <p class="error" id="plan-error"></p>
+      </section>
+    </div>
+    <section class="card join-pay" aria-labelledby="pay-title">
+      <h2 id="pay-title">Payment</h2>
+      <div id="discount"></div>
+      <div class="field money"><label for="paid">Received now (₹)</label>
+        <input class="num" id="paid" name="paid" inputmode="numeric" maxlength="9" aria-describedby="paid-error"></div>
+      <p class="error" id="paid-error"></p>
+      <fieldset id="modes"><legend>Paid by</legend><div class="choices" id="mode-choices"></div></fieldset>
+      <dl class="sums num" id="summary" aria-live="polite"></dl>
+      <button class="btn main save">Add member</button>
+    </section>
+  </form>
+
+  <main id="done" class="join-grid" hidden></main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="gyms.js"></script><script src="data.js"></script><script src="shared.js"></script><script src="vendor/qrcode.js"></script><script src="qr.js"></script><script src="share.js"></script><script src="discount.js"></script><script src="add.js"></script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en-IN" data-gym="iron">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gym management demo</title>
+<meta name="description" content="Members, QR check-in, payments, renewals, cash and reports for a small gym. Sample data only.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;500;600&family=Bricolage+Grotesque:wght@500..700&family=Figtree:wght@400..600&display=swap">
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="index.html" data-nav="index.html">
+<div class="preview" id="demo"></div>
+
+<div class="app">
+  <header class="top">
+    <div class="mark" id="mark" aria-hidden="true"></div>
+    <div><h1 id="gym"></h1><p id="date"></p></div>
+    <a class="btn main add" aria-label="Add member" href="add.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add<span class="wide"> member</span></a>
+  </header>
+  <main class="grid">
+    <section class="tiles num" id="tiles" aria-label="Key numbers"></section>
+
+    <section class="card wide-card" aria-labelledby="month-title">
+      <div class="head"><h2 id="month-title">Money collected this month</h2><p class="big num" id="month-total"></p><p id="month-note"></p></div>
+      <div class="chart" id="month-chart"></div>
+      <details><summary>See daily numbers</summary><div class="scroll" id="month-table"></div></details>
+    </section>
+
+    <section class="card owner-only" aria-labelledby="profit-title">
+      <div class="head"><h2 id="profit-title">Profit so far</h2><p class="big num" id="profit"></p><p>Only the owner sees this</p></div>
+      <dl class="sums num" id="sums"></dl>
+    </section>
+
+    <section class="card wide-card" id="work" aria-labelledby="work-title">
+      <div class="head"><h2 id="work-title">Needs follow up</h2><p id="risk"></p></div>
+      <div class="tabs num" role="tablist" aria-label="Follow up lists" id="tabs"></div>
+      <div id="panel" role="tabpanel"><ul id="list"></ul></div>
+    </section>
+
+    <section class="card desk" aria-labelledby="desk-title">
+      <div class="head"><h2 id="desk-title">Check-ins today</h2><p class="big num" id="count"></p><p id="busy"></p></div>
+      <div class="hours" id="hours"></div>
+      <h3>Latest at the desk</h3>
+      <ul id="checkins"></ul>
+    </section>
+
+    <section class="card wide-card" aria-labelledby="members-title">
+      <div class="head"><h2 id="members-title">Members this month</h2><p id="members-note"></p></div>
+      <div class="pair"><dl class="trio num" id="trio"></dl>
+      <div><h3>Plans they are on</h3><ul class="plans num" id="plans"></ul></div></div>
+    </section>
+
+    <section class="card full-card" aria-labelledby="off-title">
+      <div class="pair"><div class="head"><h2 id="off-title">Discounts this month</h2><p class="big num" id="off-total"></p><p id="off-note"></p></div>
+      <div id="off-list"></div></div>
+    </section>
+  </main>
+</div>
+
+<nav class="nav" id="nav" aria-label="Main"></nav>
+<div class="tip num" id="tip" hidden></div>
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script src="gyms.js"></script><script src="data.js"></script><script src="shared.js"></script><script src="discount.js"></script><script src="pay.js"></script><script src="followup.js"></script><script src="app.js"></script>
+</body>
+</html>
