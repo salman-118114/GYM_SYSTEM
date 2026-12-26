@@ -1,0 +1,10 @@
+# Database for local work only.
+name: gym-system-dev
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_PASSWORD: local-only, POSTGRES_DB: gym }
+    ports: ["127.0.0.1:5544:5432"]
+    volumes: ["data:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d gym"], interval: 2s, retries: 30 }
+volumes: { data: {} }

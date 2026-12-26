@@ -1,25 +1,23 @@
-# Gym demo: design decisions
-- App, not a marketing site. Phone first; the owner should understand the day in 10 seconds.
-- Today is an owner dashboard: key numbers, month vs last month, profit, follow ups, check-ins, members. The earlier barbell graphic was dropped at the user's request for clear dashboard information.
-- One accent colour for data; last month is a dashed neutral line. No chart needs colour alone.
-- Profit is owner-only. Sample date is fixed so the numbers agree.
-- Client differences live only in `gyms.js` (name, rules, messages) and `themes.css` (tokens). Screens are shared.
-- Green, amber and red always mean active, needs attention and overdue/expired, and always appear with words.
-- Part-paid renewals become dues.
-- Pages: index (owner), gate (public kiosk), member (personal pass). shared.js holds the store and check-in rules.
-- The gate shows first name only and never says why someone must see the desk. Result colours are fixed across gyms.
-- QR and link contain only a random code. No door lock in this version.
-- Reminders are simulated; sample data has no phone numbers.
-
-- Add member is one screen (details, plan, payment), then the QR. No plan is preselected, so nobody is charged for the wrong one. Unpaid balance goes to dues. Plan prices are per gym in `gyms.js`.
-- Names accept letters only, because they are placed into every page's HTML.
-- Discounts: staff lower the price at joining or renewal and must give a reason. No approval or login, so who gave it is not recorded. Reasons are per gym in `gyms.js`. Collected money is already after discounts; never subtract them from profit. Dues cannot be discounted.
-- Free text typed by staff goes through `esc()` before display.
-- Members: one page, list plus `?id=` profile. Search text stays in browser history state, never in the address. Resending sends the same QR; it does not cancel the old one. Sample people are generated in `data.js` so list counts match the dashboard.
-- Collect and Renew share `pay.js` on the dashboard and profiles. Renewing early adds to the days left; renewing after the plan ended starts today and counts the member as active and renewed. One due per member: new balances add to it.
-- Renewals can switch to any plan; the last plan is preselected. The member has one plan and one expiry date, so an early switch adds the new plan's days to the days left.
-- Version 1 pages: Today, Members/profile, Add member, Gate, Dues, More (Cash closing, Expenses, Reports, Settings). One menu, drawn by `shared.js`.
-- Each gym has its own stored data. Settings override `gyms.js` per gym; colours and fonts stay in `themes.css`.
-- Owner / Front desk switch only hides things (profit, reports, settings, monthly spending). It is not security; that needs logins.
-- Cash closing asks for the count before showing the expected amount. A difference needs a reason.
-- Expiring, ended and absent lists are worked out from people in `LISTS`, never stored.
+# Design decisions
+## The website
+- Direction set by the user (27 December 2026): cinematic and smooth, at the level of CRED and Apple, but its own idea. The earlier shopfront page was rejected.
+- Story: the gym's name is cast into a weight plate. Scrolling turns the plate to face you and takes you through its hole into the gym's own app. Then why it exists, one day (5:45 am to 10 pm, the light changes with the hour), the paper register becoming the app, four styles, the gym's website, and the plate again.
+- Near-black hall, one light, and the visitor's colour as the only colour. Archivo wide at 640. Colour choices are small plates. Heavy, slow easing (`--out`); nothing bounces.
+- `plate.ts` makes the 3D plate in code. `motion.ts` is the only scroll loop. The scroll scenes sit inside one CSS block for "motion allowed and scripts on"; without it the page still reads top to bottom.
+- No prices, reviews or customer numbers until they are real. Premium features say "Coming soon".
+## The app
+- Phone first. The owner should understand the day in 10 seconds. Phone: Today, Members, a plus button, Dues, More. Computer: every page in the side menu.
+- "Find anyone" (plus button or Ctrl+K) does the everyday jobs from any screen: check in, collect, renew, open.
+- One motif: the plate. A ring around each member empties as their plan runs out, and plate lines sit on the accent slab. Don't add a second motif.
+- Motion is heavy and settles without bouncing (`--out`). Numbers roll, highlights glide, sheets slide in and out. All of it is off under reduced motion.
+- No loading skeletons inside the app (27 Dec 2026): pages are ready in under 50 ms and a skeleton held them back 300 ms. The menu highlight moves on tap; a thin line shows only on a slow connection.
+- Buttons say what they will do, with the amount: "Collect ₹6,000", "Save ₹2,000 payment".
+- A gym with no members sees three guided steps, never a page of zeros.
+- Four styles (iron, studio, power, night) and any colour. `lib/theme.ts` works out readable text colours; use `--accent-text` for text and lines, `--accent` with `--on-accent` for fills.
+- Green, amber and red always mean active, needs attention and overdue or ended, always with words. Gate result colours are the same for every gym.
+- The gate shows a first name only and never says why someone must see the desk. No door lock.
+- No plan is preselected when adding a member. Discounts need a reason, not approval. Payments can't be undone.
+- Cash closing asks for the count before showing the expected amount.
+- Front desk mode hides profit, reports and settings behind the owner PIN, checked on the server. No staff logins.
+- After the trial everything is view only, and downloads still work.
+- `.text` is the text field style. Don't use it for messages.

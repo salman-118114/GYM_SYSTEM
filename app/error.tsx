@@ -1,0 +1,2 @@
+"use client";
+export default function Failed({ reset }: { reset: () => void }) { return <main style={{ maxWidth: 460, margin: "0 auto", padding: "64px 16px", font: "16px/1.5 system-ui, sans-serif" }}><h1>This page didn't load</h1><p>Nothing you saved is lost. Check the internet and try again.</p><button onClick={reset} style={{ font: "inherit", fontWeight: 600, padding: "14px 24px", borderRadius: 8, border: 0, background: "#111", color: "#fff", cursor: "pointer" }}>Try again</button></main>; }

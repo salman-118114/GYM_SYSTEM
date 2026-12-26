@@ -1,3 +1,13 @@
+node_modules/
+.next/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
 .vercel/
 .claude/settings.local.json
 PRICING.md
+LEADS.csv
+COMPETITORS.md
+backups/

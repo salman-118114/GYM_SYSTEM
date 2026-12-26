@@ -1,16 +1,30 @@
-# Gym system demo
+# Racklane
 
-A clickable demo of a management system for small, single-location gyms: Today dashboard, members, QR check-in, payments and renewals, dues, expenses, cash closing, reports and settings.
+One app for many small gyms. Each gym registers, gets the app in its own name, logo and colours, and sees only its own records.
 
-All data is invented and stays in the visitor's browser. There is no database or login yet, so don't enter real members.
+## Run it on your computer
 
-## Run it
-    python -m http.server 4173
+Needs Node 22 or newer, and Docker.
 
-Then open http://localhost:4173.
+1. `npm install`
+2. Copy `.env.example` to `.env` and fill it in.
+3. `npm run db`, then `npm run migrate`
+4. `npm run dev`, then open http://localhost:4173
 
-## Change it for a gym
-- `gyms.js`: name, plans, prices, rules and messages
-- `themes.css`: colours and fonts
+`npm run sample` makes an example gym with two months of made-up history. `npm test` runs the tests.
 
-QR code libraries in `vendor/`: qrcode-generator (MIT) and jsQR (Apache 2.0).
+## Where things are
+
+| Part | Place |
+| --- | --- |
+| Product name, trial days | `lib/brand.ts` |
+| Website | `app/(site)` |
+| Registration | `app/register` |
+| The gym's app | `app/g/[slug]/app` |
+| Gym website, gate, member pass | `app/g/[slug]`, `app/gate`, `app/p` |
+| Admin panel | `app/admin` |
+| Money, members and check-in rules | `lib/store.ts`, `lib/rules.ts` |
+| Accounts, trials and plans | `lib/accounts.ts` |
+| Database | `db` (add a new numbered `.sql` file for each change; never edit an old one) |
+
+Putting it on the server: see [DEPLOY.md](DEPLOY.md).
