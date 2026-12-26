@@ -76,7 +76,7 @@ export function Landing({ product, whatsapp }: { product: string; whatsapp: stri
         <article><h3>Premium</h3><p>Everything in Basic, and these as we release them.</p><ul className="soon">{["WhatsApp messages that send themselves", "A login for each staff member", "Members pay online", "Your own web address"].map((x) => <li key={x}>{x}<small>Coming soon</small></li>)}</ul><a href="#demo" className="s-btn line">Book a demo</a></article></div>
       <p className="s-small">No card needed. After the 7 days, book a demo and we'll start your plan. Until then your records stay safe, and you can still see and download them.</p></div></section>
 
-    <section className="ask" id="questions"><div className="s-wrap ask-grid"><h2>Questions owners ask</h2><div>{[
+    <section className="s-ask" id="questions"><div className="s-wrap ask-grid"><h2>Questions owners ask</h2><div>{[
       ["Do my members need to install an app?", "No. Each member gets their own link on WhatsApp. It opens their pass with their QR, plan and end date."],
       ["What do I need at the gate?", "Any tablet, phone or laptop with a camera, and internet. A USB QR scanner works too. It doesn't open the door by itself."],
       ["What if someone forgets their phone?", "Your front desk finds them by name or mobile number and checks them in."],
@@ -85,7 +85,7 @@ export function Landing({ product, whatsapp }: { product: string; whatsapp: stri
       ["What happens to my data if I stop?", "It stays yours. You can download your members and payments, even after the trial ends."]
     ].map(([q, a]) => <details key={q}><summary>{q}<Icon name="plus" /></summary><p>{a}</p></details>)}</div></div></section>
 
-    <section className="ask demo" id="demo"><div className="s-wrap ask-grid"><div><h2>Let us show you around.</h2><p className="s-lead">Tell us when you're free. We'll call, walk through it with your gym's name on it, and answer everything.</p>{whatsapp && <p><a className="s-link" href={waLink(whatsapp, `Hi, I run ${mine || "a gym"} and I'd like a demo.`)}>Message us on WhatsApp</a></p>}</div><DemoForm gym={mine} /></div></section>
+    <section className="s-ask demo" id="demo"><div className="s-wrap ask-grid"><div><h2>Let us show you around.</h2><p className="s-lead">Tell us when you're free. We'll call, walk through it with your gym's name on it, and answer everything.</p>{whatsapp && <p><a className="s-link" href={waLink(whatsapp, `Hi, I run ${mine || "a gym"} and I'd like a demo.`)}>Message us on WhatsApp</a></p>}</div><DemoForm gym={mine} /></div></section>
 
     <section className="end"><div className="end-stage">{flat && <FlatPlate name={name} />}<div className="end-say"><h2>{mine ? "Your name is already on it." : "Now put your name on it."}</h2><Link href={start} className="s-btn">Start free for 7 days</Link></div></div></section>
     </main>
