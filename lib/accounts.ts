@@ -1,8 +1,8 @@
 // Gyms, owners and sign-in. This part works across gyms, so it is kept away from the gym screens.
 import { sql, inGym } from "./db";
 import { checkSecret, hashSecret, hashToken, newToken, sameText } from "./codes";
-import { START_PLANS, addDays, clean, cleanPhone, emailProblem, isDay, passwordProblem, phoneProblem, today, type GymPlan, type Settings, type Site } from "./rules";
-import { TRIAL_DAYS } from "./brand";
+import { START_PLANS, addDays, clean, cleanPhone, emailProblem, extras, isDay, passwordProblem, phoneProblem, today, type GymPlan, type Right, type Settings, type Site } from "./rules";
+import { SITE_URL, TRIAL_DAYS } from "./brand";
 import { isColor, isStyle } from "./theme";
 import { Stop, isId } from "./store";
 
@@ -10,7 +10,11 @@ export type Gym = {
   id: string; slug: string; name: string; area: string; city: string; phone: string; opens: string; closes: string; style: string; color: string; logo_id: string | null;
   plan: GymPlan; trial_ends_at: Date; paid_until: string | null; paused: boolean; pin_hash: string | null; gate_token: string;
   settings: Partial<Settings>; site: Partial<Site>; site_status: "none" | "requested" | "live"; last_active_at: Date; created_at: Date;
+  domain: string | null; domain_on: boolean; wa_number: string | null; wa_ready: string[]; wa_problem: string | null; pay_key: string | null;
 };
+// Member passes and the website use the gym's own address when it has one.
+export const addressOf = (g: Gym) => { const d = extras(g).domain; return d ? `https://${d}` : SITE_URL; };
+export const siteOf = (g: Gym) => { const d = extras(g).domain; return d ? `https://${d}` : `${SITE_URL}/g/${g.slug}`; };
 
 // The address of a gate screen works like a key. Anything that can't be one is not looked up.
 export const gymAtGate = async (token: unknown) => (typeof token === "string" && /^[\w-]{16,64}$/.test(token) ? (await sql<Gym[]>`select * from gyms where gate_token = ${token}`)[0] : undefined);
@@ -100,23 +104,32 @@ export async function registerGym(f: Registration) {
 }
 
 /* Sign-in */
-const DAYS = { owner: 30, admin: 1, reset: 1 };
-export async function openSession(kind: keyof typeof DAYS, ownerId: string | null, gymId: string | null) {
+const DAYS = { owner: 30, staff: 30, admin: 1, reset: 1 };
+export async function openSession(kind: keyof typeof DAYS, ownerId: string | null, gymId: string | null, staffId: string | null = null) {
   const token = newToken();
   await sql`delete from sessions where expires_at < now()`;
-  await sql`insert into sessions (token_hash, kind, owner_id, gym_id, expires_at) values (${hashToken(token)}, ${kind}, ${ownerId}, ${gymId}, now() + ${DAYS[kind] + " days"}::interval)`;
+  await sql`insert into sessions (token_hash, kind, owner_id, gym_id, staff_id, expires_at) values (${hashToken(token)}, ${kind}, ${ownerId}, ${gymId}, ${staffId}, now() + ${DAYS[kind] + " days"}::interval)`;
   return { token, days: DAYS[kind] };
 }
 export const endSession = (token: string) => sql`delete from sessions where token_hash = ${hashToken(token)}`;
 
-const WRONG = "The email or password isn't right.";
-export async function signIn(email: string, password: string, from: string) {
-  email = clean(email, 200).toLowerCase();
+const WRONG = "The email, mobile number or password isn't right.";
+// Owners sign in with their email or mobile number, and staff with their mobile number. `slug` is the gym whose sign-in page it was.
+export async function signIn(login: string, password: string, from: string, slug = "") {
+  const typed = clean(login, 200).toLowerCase(), phone = typed.includes("@") ? "" : cleanPhone(typed), email = phone || typed;
   if (!(await allowed(`login:${email}`, 8, 15)) || !(await allowed(`login-from:${from}`, 40, 15))) throw new Stop("Too many tries. Please wait 15 minutes, or ask us for a new password.");
-  const [owner] = await sql`select o.id, o.gym_id, o.password_hash, g.slug from owners o join gyms g on g.id = o.gym_id where o.email = ${email}`;
-  if (!(await checkSecret(String(password).slice(0, 200), owner?.password_hash))) throw new Stop(WRONG);
+  const [owner] = await sql`select o.id, o.gym_id, o.password_hash, g.slug from owners o join gyms g on g.id = o.gym_id where o.email = ${typed} or (${phone} <> '' and o.phone = ${phone})`;
+  const staff = phone ? await sql`select s.id, s.gym_id, s.password_hash, s.active, g.slug, g.plan from staff s join gyms g on g.id = s.gym_id where s.phone = ${phone} order by g.slug = ${slug} desc, s.active desc, s.created_at limit 5` : [];
+  const secret = String(password).slice(0, 200);
+  // On a gym's own page, a login for that gym comes first. Someone can own one gym and work at another.
+  const all = [...(owner ? [{ ...owner, owner: true }] : []), ...staff.map((s) => ({ ...s, owner: false }))].sort((a, b) => Number((b as unknown as { slug: string }).slug === slug) - Number((a as unknown as { slug: string }).slug === slug)) as unknown as { id: string; gym_id: string; password_hash: string; slug: string; owner: boolean; active?: boolean; plan?: GymPlan }[];
+  let me: (typeof all)[number] | undefined;
+  for (const x of all.length ? all : [undefined]) if (await checkSecret(secret, x?.password_hash)) { me = x; break; }
+  if (!me) throw new Stop(WRONG);
+  if (!me.owner && !me.active) throw new Stop("This login is switched off. Please ask the owner.");
+  if (!me.owner && me.plan !== "premium") throw new Stop("Staff logins aren't part of your gym's plan right now. Please ask the owner.");
   await forgive(`login:${email}`);
-  return { ownerId: owner.id as string, gymId: owner.gym_id as string, slug: owner.slug as string };
+  return { ownerId: me.owner ? me.id : null, staffId: me.owner ? null : me.id, gymId: me.gym_id, slug: me.slug };
 }
 export async function adminSignIn(email: string, password: string, from: string) {
   const [e, p] = [process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD];
@@ -126,14 +139,16 @@ export async function adminSignIn(email: string, password: string, from: string)
   if (!same.every(Boolean)) throw new Stop(WRONG);
   await forgive(`admin:${from}`);
 }
-export type Session = { kind: "owner"; gym: Gym; owner: { id: string; name: string; email: string; phone: string }; desk: boolean; tokenHash: string };
+export type Session = { kind: "owner"; gym: Gym; owner: { id: string; name: string; email: string; phone: string }; desk: boolean; tokenHash: string; staff: { id: string; name: string; phone: string; rights: Right[] } | null };
 export async function readSession(token: string): Promise<Session | null> {
-  const [s] = await sql`select token_hash, owner_id, desk from sessions where token_hash = ${hashToken(token)} and kind = 'owner' and expires_at > now()`;
+  const [s] = await sql`select token_hash, owner_id, staff_id, gym_id, desk from sessions where token_hash = ${hashToken(token)} and kind in ('owner', 'staff') and expires_at > now()`;
   if (!s) return null;
-  const [owner] = await sql`select id, name, email, phone, gym_id from owners where id = ${s.owner_id}`;
+  const [staff] = s.staff_id ? await sql`select id, name, phone, rights from staff where id = ${s.staff_id} and active` : [];
+  const [owner] = s.staff_id ? await sql`select id, name, email, phone, gym_id from owners where gym_id = ${s.gym_id} order by created_at limit 1` : await sql`select id, name, email, phone, gym_id from owners where id = ${s.owner_id}`;
   const [gym] = await sql<Gym[]>`select * from gyms where id = ${owner.gym_id}`;
+  if (s.staff_id && (!staff || gym.plan !== "premium")) return null; // switched off, or back on Basic
   if (Date.now() - gym.last_active_at.getTime() > 6e5) await sql`update gyms set last_active_at = now() where id = ${gym.id}`;
-  return { kind: "owner", gym, owner: owner as unknown as Session["owner"], desk: s.desk, tokenHash: s.token_hash };
+  return { kind: "owner", gym, owner: owner as unknown as Session["owner"], desk: s.desk, tokenHash: s.token_hash, staff: (staff ?? null) as unknown as Session["staff"] };
 }
 export const isAdminToken = async (token: string) => (await sql`select 1 from sessions where token_hash = ${hashToken(token)} and kind = 'admin' and expires_at > now()`).length > 0;
 
@@ -148,13 +163,14 @@ export async function checkPin(gym: Gym, pin: string) {
   if (!(await checkSecret(String(pin).slice(0, 20), gym.pin_hash))) throw new Stop("That PIN isn't right.");
   await forgive(`pin:${gym.id}`);
 }
-export async function changePassword(ownerId: string, now: string, next: string, keep: string) {
-  if (!(await allowed(`change:${ownerId}`, 8, 15))) throw new Stop("Too many tries. Please wait 15 minutes.");
-  const [o] = await sql`select password_hash from owners where id = ${ownerId}`;
+export async function changePassword(who: { ownerId: string } | { staffId: string }, now: string, next: string, keep: string) {
+  const own = "ownerId" in who, id = own ? who.ownerId : who.staffId, table = sql(own ? "owners" : "staff"), column = sql(own ? "owner_id" : "staff_id");
+  if (!(await allowed(`change:${id}`, 8, 15))) throw new Stop("Too many tries. Please wait 15 minutes.");
+  const [o] = await sql`select password_hash from ${table} where id = ${id}`;
   if (!(await checkSecret(String(now).slice(0, 200), o?.password_hash))) throw new Stop("Your current password isn't right.");
   if (passwordProblem(next)) throw new Stop(passwordProblem(next));
-  await sql`update owners set password_hash = ${await hashSecret(next)} where id = ${ownerId}`;
-  await sql`delete from sessions where owner_id = ${ownerId} and token_hash <> ${keep}`; // signs out every other device
+  await sql`update ${table} set password_hash = ${await hashSecret(next)} where id = ${id}`;
+  await sql`delete from sessions where ${column} = ${id} and token_hash <> ${keep}`; // signs out every other device
 }
 export const readReset = async (token: string) => (await sql`select s.owner_id, g.name, g.style, g.color, g.logo_id from sessions s join gyms g on g.id = s.gym_id where s.token_hash = ${hashToken(token)} and s.kind = 'reset' and s.expires_at > now()`)[0];
 export async function useReset(token: string, password: string) {

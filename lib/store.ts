@@ -21,7 +21,7 @@ export type Plan = { id: string; name: string; days: number; price: number; acti
 export const getPlans = (tx: Tx) => tx<Plan[]>`select id, name, days, price, active from plans where active order by position, days`;
 
 const memberRows = (tx: Tx, where = tx``) => tx<Member[]>`
-  select m.id, m.name, m.phone, m.code, m.joined_on, s.plan_id, s.plan_name, s.ends,
+  select m.id, m.name, m.phone, m.code, m.joined_on, m.whatsapp_off, s.plan_id, s.plan_name, s.ends,
     coalesce(d.due, 0)::int as due, d.due_since,
     (select (c.at at time zone 'Asia/Kolkata')::date from checkins c where c.member_id = m.id and c.result in ('good', 'warn') order by c.at desc limit 1) as seen_on
   from members m
@@ -34,7 +34,7 @@ const memberRows = (tx: Tx, where = tx``) => tx<Member[]>`
 export const getMembers = (tx: Tx) => memberRows(tx);
 export const getMember = async (tx: Tx, id: string): Promise<Member | undefined> => (isId(id) ? (await memberRows(tx, tx`where m.id = ${id}`))[0] : undefined);
 // Holds the member while money is saved, so two people can't collect the same dues at once.
-async function lockMember(tx: Tx, id: string) {
+export async function lockMember(tx: Tx, id: string) {
   if (!isId(id) || !(await tx`select id from members where id = ${id} for update`).length) throw new Stop("This member can't be found.");
   return (await getMember(tx, id))!;
 }
@@ -157,21 +157,26 @@ export async function checkIn(tx: Tx, who: { code: string } | { id: string }, ru
   const result = kind === "bad" ? "expired" : repeat ? "repeat" : kind;
   // Holding the same code up again should not fill the staff list. Second scans a minute apart are kept, so the owner sees each one.
   const same = repeat || kind === "bad"
-    ? await tx`update checkins set at = ${now} where id = (select id from checkins where member_id = ${member.id} order by at desc limit 1) and result = ${result} and at > ${new Date(now.getTime() - (repeat ? 6e4 : 6e5))} returning id` : [];
+    ? await tx`update checkins set at = ${now} where id = (select id from checkins where member_id = ${member.id} order by at desc limit 1) and result = ${result} and cleared_at is null and at > ${new Date(now.getTime() - (repeat ? 6e4 : 6e5))} returning id` : [];
   if (!same.length) await tx`insert into checkins (gym_id, member_id, at, result) values (${GYM(tx)}, ${member.id}, ${now}, ${result})`;
   return { outcome: repeat ? "repeat" : kind, name: member.name, id: member.id, lastAt: last?.at };
 }
-export type Visit = { id: string; member_id: string; name: string; at: Date; result: string };
+export type Visit = { id: string; member_id: string; name: string; at: Date; result: string; cleared_at: Date | null };
 export const getVisits = (tx: Tx, day: string, limit = 500) => tx<Visit[]>`
-  select c.id, c.member_id, m.name, c.at, c.result from checkins c join members m on m.id = c.member_id
+  select c.id, c.member_id, m.name, c.at, c.result, c.cleared_at from checkins c join members m on m.id = c.member_id
   where c.at >= (${day}::date::timestamp at time zone 'Asia/Kolkata') and c.at < ((${day}::date + 1)::timestamp at time zone 'Asia/Kolkata') order by c.at desc limit ${limit}`;
 
-// Everyone whose QR was scanned again too soon, latest first, with the check-in it followed.
+// Everyone whose QR was scanned again too soon, latest first, with the check-in it followed. Scans the owner has cleared are left out.
 export function scannedTwice(visits: Visit[]) {
   const found = new Map<string, { id: string; name: string; first?: Date; again: Date[] }>();
-  for (const v of visits) if (v.result === "repeat") { const f = found.get(v.member_id) ?? { id: v.member_id, name: v.name, again: [] }; f.again.unshift(v.at); found.set(v.member_id, f); }
+  for (const v of visits) if (v.result === "repeat" && !v.cleared_at) { const f = found.get(v.member_id) ?? { id: v.member_id, name: v.name, again: [] }; f.again.unshift(v.at); found.set(v.member_id, f); }
   for (const f of found.values()) f.first = visits.find((v) => v.member_id === f.id && (v.result === "good" || v.result === "warn") && v.at <= f.again[0])?.at;
   return [...found.values()];
+}
+// Clears only the scans the owner has seen. One that comes in later brings the alert back.
+export async function clearScans(tx: Tx, id: string, upTo: Date) {
+  if (!isId(id) || !(upTo instanceof Date) || Number.isNaN(upTo.getTime())) throw new Stop("This member can't be found.");
+  await tx`update checkins set cleared_at = now() where member_id = ${id} and result = 'repeat' and cleared_at is null and at <= ${upTo}`;
 }
 
 export async function markReminded(tx: Tx, day: string, id: string, list: string) {
@@ -182,7 +187,7 @@ export async function markReminded(tx: Tx, day: string, id: string, list: string
 export const getReminded = async (tx: Tx, day: string) => (await tx`select list, member_id from reminders where sent_on > ${addDays(day, -7)}`).map((r) => `${r.list}-${r.member_id}`);
 
 /* Expenses and the cash drawer */
-export type Expense = { id: string; spent_on: string; type: string; note: string; amount: number; mode: string };
+export type Expense = { id: string; spent_on: string; type: string; note: string; amount: number; mode: string; saved_by: string | null };
 export async function addExpense(tx: Tx, day: string, types: string[], f: { key: string; type: string; note: string; amount: number; mode: string }) {
   const note = clean(f.note, 60);
   if (f.type !== "Other" && !types.includes(f.type)) throw new Stop("Choose what it was for.");
@@ -191,7 +196,7 @@ export async function addExpense(tx: Tx, day: string, types: string[], f: { key:
   if (!(EXPENSE_MODES as readonly string[]).includes(f.mode)) throw new Stop("Choose how it was paid.");
   if (await firstTime(tx, f.key)) await tx`insert into expenses (gym_id, spent_on, type, note, amount, mode) values (${GYM(tx)}, ${day}, ${f.type}, ${note}, ${f.amount}, ${f.mode})`;
 }
-export const getExpenses = (tx: Tx, from: string, before: string) => tx<Expense[]>`select id, spent_on, type, note, amount, mode from expenses where spent_on >= ${from} and spent_on < ${before} order by spent_on desc, created_at desc`;
+export const getExpenses = (tx: Tx, from: string, before: string) => tx<Expense[]>`select id, spent_on, type, note, amount, mode, saved_by from expenses where spent_on >= ${from} and spent_on < ${before} order by spent_on desc, created_at desc`;
 
 export type Closing = { day: string; opening: number; cash_in: number; cash_out: number; counted: number; leave: number; reason: string };
 export const getClosings = (tx: Tx, limit = 31) => tx<Closing[]>`select day, opening, cash_in, cash_out, counted, leave, reason from closings order by day desc limit ${limit}`;
@@ -216,13 +221,14 @@ export async function closeDay(tx: Tx, day: string, f: { counted: number; leave:
 }
 
 /* Figures for the dashboard and reports */
-export type MonthFigures = { collected: number; spent: number; joined: number; renewed: number; ended: number; daily: Record<string, number> };
+export type MonthFigures = { collected: number; spent: number; refunded: number; joined: number; renewed: number; ended: number; daily: Record<string, number> };
 export async function monthFigures(tx: Tx, month: string, day: string): Promise<MonthFigures> {
   const from = month + "-01", before = addDays(from, 32).slice(0, 7) + "-01";
   const [[n], daily] = await Promise.all([
     tx`select
       (select coalesce(sum(amount), 0)::int from payments where paid_on >= ${from} and paid_on < ${before}) as collected,
       (select coalesce(sum(amount), 0)::int from expenses where spent_on >= ${from} and spent_on < ${before}) as spent,
+      (select coalesce(sum(amount), 0)::int from refunds where refunded_on >= ${from} and refunded_on < ${before}) as refunded,
       (select count(*)::int from memberships where kind = 'joining' and sold_on >= ${from} and sold_on < ${before}) as joined,
       (select count(*)::int from memberships where kind = 'renewal' and sold_on >= ${from} and sold_on < ${before}) as renewed,
       (select count(*)::int from (select max(ends) as ends from memberships group by member_id) e where ends >= ${from} and ends < least(${before}::date, ${day}::date)) as ended`,
@@ -230,14 +236,16 @@ export async function monthFigures(tx: Tx, month: string, day: string): Promise<
   ]);
   return { ...(n as Omit<MonthFigures, "daily">), daily: Object.fromEntries(daily.map((d) => [d.paid_on, d.amount])) };
 }
-export type Paid = { id: string; member_id: string; name: string; paid_on: string; amount: number; mode: string; plan_name: string; kind: string };
+export type Paid = { id: string; member_id: string; name: string; paid_on: string; amount: number; mode: string; plan_name: string; kind: string; saved_by: string | null };
 export const getPayments = (tx: Tx, from: string, before: string) => tx<Paid[]>`
-  select p.id, p.member_id, m.name, p.paid_on, p.amount, p.mode, ms.plan_name, ms.kind from payments p join members m on m.id = p.member_id join memberships ms on ms.id = p.membership_id
+  select p.id, p.member_id, m.name, p.paid_on, p.amount, p.mode, p.saved_by, ms.plan_name, ms.kind from payments p join members m on m.id = p.member_id join memberships ms on ms.id = p.membership_id
   where p.paid_on >= ${from} and p.paid_on < ${before} order by p.created_at desc`;
-export type Off = { id: string; member_id: string; name: string; plan_name: string; kind: string; sold_on: string; full_price: number; price: number; discount_reason: string };
+export type Off = { id: string; member_id: string; name: string; plan_name: string; kind: string; sold_on: string; full_price: number; price: number; discount_reason: string; saved_by: string | null };
 export const getDiscounts = (tx: Tx, from: string, before: string) => tx<Off[]>`
-  select ms.id, ms.member_id, m.name, ms.plan_name, ms.kind, ms.sold_on, ms.full_price, ms.price, ms.discount_reason from memberships ms join members m on m.id = ms.member_id
+  select ms.id, ms.member_id, m.name, ms.plan_name, ms.kind, ms.sold_on, ms.full_price, ms.price, ms.discount_reason, ms.saved_by from memberships ms join members m on m.id = ms.member_id
   where ms.discount_reason is not null and ms.sold_on >= ${from} and ms.sold_on < ${before} order by ms.created_at desc`;
+export type Refund = { id: string; member_id: string; name: string; amount: number; refunded_on: string };
+export const getRefunds = (tx: Tx, from: string, before: string) => tx<Refund[]>`select r.id, r.member_id, m.name, r.amount, r.refunded_on from refunds r join members m on m.id = r.member_id where r.refunded_on >= ${from} and r.refunded_on < ${before} order by r.refunded_on desc, r.created_at desc`;
 // Monday first.
 export const visitsByWeekday = async (tx: Tx, from: string, before: string) => {
   const rows = await tx`select extract(isodow from at at time zone 'Asia/Kolkata')::int as d, count(*)::int as n from checkins
@@ -245,12 +253,13 @@ export const visitsByWeekday = async (tx: Tx, from: string, before: string) => {
   return ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((name, i) => [name, rows.find((r) => r.d === i + 1)?.n ?? 0] as [string, number]);
 };
 export async function memberHistory(tx: Tx, id: string) {
-  const [sold, paid, visits] = await Promise.all([
-    tx<{ id: string; plan_name: string; kind: string; sold_on: string; ends: string; full_price: number; price: number; discount_reason: string | null }[]>`select id, plan_name, kind, sold_on, ends, full_price, price, discount_reason from memberships where member_id = ${id} order by created_at desc`,
-    tx<{ id: string; amount: number; mode: string; paid_on: string }[]>`select id, amount, mode, paid_on from payments where member_id = ${id} order by created_at desc`,
-    tx<{ at: Date; result: string }[]>`select at, result from checkins where member_id = ${id} order by at desc limit 10`
+  const [sold, paid, visits, refunds] = await Promise.all([
+    tx<{ id: string; plan_name: string; kind: string; sold_on: string; ends: string; full_price: number; price: number; discount_reason: string | null; saved_by: string | null }[]>`select id, plan_name, kind, sold_on, ends, full_price, price, discount_reason, saved_by from memberships where member_id = ${id} order by created_at desc`,
+    tx<{ id: string; amount: number; mode: string; paid_on: string; saved_by: string | null }[]>`select id, amount, mode, paid_on, saved_by from payments where member_id = ${id} order by created_at desc`,
+    tx<{ at: Date; result: string }[]>`select at, result from checkins where member_id = ${id} order by at desc limit 10`,
+    tx<{ id: string; amount: number; refunded_on: string }[]>`select id, amount, refunded_on from refunds where member_id = ${id} order by created_at desc`
   ]);
-  return { sold, paid, visits };
+  return { sold, paid, visits, refunds };
 }
 
 export async function savePlans(tx: Tx, rows: { id?: string; name: string; days: number; price: number }[]) {

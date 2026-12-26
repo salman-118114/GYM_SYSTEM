@@ -16,7 +16,7 @@ export default async function Layout({ children, params }: P & { children: React
   const h = await gymPage((await params).slug), slug = h.gym.slug, look = lookOf(h.gym);
   const trial = <TrialBar slug={slug} trial={h.may.trial} paused={h.may.paused} canWrite={h.may.canWrite} daysLeft={h.may.daysLeft} />;
   return <Themed look={look} className="shell">
-    <Side base={h.base} desk={h.desk} gym={<><Mark look={look} /><p className="gym-name">{h.gym.name}</p></>} foot={<>{trial}<div className="side-foot"><DeskSwitch slug={slug} desk={h.desk} hasPin={Boolean(h.gym.pin_hash)} openNow={false} small /><SignOut slug={slug} small /></div></>} />
+    <Side base={h.base} can={h.can} gym={<><Mark look={look} /><p className="gym-name">{h.gym.name}</p></>} foot={<>{trial}<div className="side-foot">{h.staff ? <p className="side-who">{h.who}</p> : <DeskSwitch slug={slug} desk={h.desk} hasPin={Boolean(h.gym.pin_hash)} openNow={false} small />}<SignOut slug={slug} small /></div></>} />
     <div className="body"><div className="phone-only">{trial}</div><main className="app">{children}</main></div>
-    <Dock base={h.base} /><Quick base={h.base} slug={slug} canWrite={h.may.canWrite} /><Toaster /></Themed>;
+    <Dock base={h.base} /><Quick base={h.base} slug={slug} canWrite={h.may.canWrite} canPay={h.can.pay} /><Toaster /></Themed>;
 }

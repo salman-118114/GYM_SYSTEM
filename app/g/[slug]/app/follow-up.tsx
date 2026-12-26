@@ -15,7 +15,7 @@ const LISTS: Record<ListKey, [string, string, (days: number) => [string, Tone | 
   ended: ["Ended", "Nobody has left.", (d) => [`Ended ${plural(d, "day")} ago`, ""]],
   absent: ["Absent", "Everyone has been in recently.", (d) => [`Not seen for ${plural(d, "day")}`, ""]]
 };
-export type FollowProps = { base: string; slug: string; gym: string; day: string; lists: Partial<Record<ListKey, FollowRow[]>>; plans: Plan[]; reasons: string[]; messages: Record<ListKey, string>; reminded: string[]; canWrite: boolean; first?: number; start?: ListKey };
+export type FollowProps = { base: string; slug: string; gym: string; day: string; lists: Partial<Record<ListKey, FollowRow[]>>; plans: Plan[]; reasons: string[] | null; canPay: boolean; messages: Record<ListKey, string>; reminded: string[]; canWrite: boolean; first?: number; start?: ListKey };
 export function FollowUp(p: FollowProps) {
   const keys = Object.keys(p.lists) as ListKey[], [tab, setTab] = useState(p.start && keys.includes(p.start) ? p.start : keys[0]), [pay, setPay] = useState<PayFor | null>(null), [remind, setRemind] = useState<FollowRow | null>(null), [most, setMost] = useState(p.first ?? 30), glide = useGlide<HTMLDivElement>(tab);
   const rows = p.lists[tab] ?? [], priceOf = (r: FollowRow) => tab === "due" ? r.member.due : p.plans.find((x) => x.id === r.member.plan_id)?.price;
@@ -26,7 +26,7 @@ export function FollowUp(p: FollowProps) {
     <div role="tabpanel" id="follow-panel" key={tab} aria-labelledby={`tab-${tab}`}><ul id="work">
       {rows.slice(0, most).map((r) => { const m = r.member, [text, tone] = LISTS[tab][2](r.days), sent = p.reminded.includes(`${tab}-${m.id}`), price = priceOf(r); return <li className="row" key={m.id}><Ring text={initials(m.name)} left={planLeft(m, p.day, p.plans)} tone={tone || "good"} />
         <div className="who"><strong><Link href={`${p.base}/members/${m.id}`}>{m.name}</Link></strong><span className="plan-of">{m.plan_name}, </span><span className={tone}>{text}</span></div>
-        {p.canWrite && <div className="acts"><button className={`btn soft ${sent ? "done" : ""}`} onClick={() => setRemind(r)}><Icon name={sent ? "check" : "chat"} /><span>{sent ? "Reminded" : "Remind"}</span></button>{tab === "due" ? <button className="btn main num" onClick={() => setPay({ member: m, kind: "due" })}><span className="verb">Collect </span>{rupees(price!)}</button> : tab !== "absent" && canRenew(m, p.day) && <button className="btn main" onClick={() => setPay({ member: m, kind: "renew" })}>Renew</button>}</div>}</li>; })}
+        {p.canWrite && <div className="acts"><button className={`btn soft ${sent ? "done" : ""}`} onClick={() => setRemind(r)}><Icon name={sent ? "check" : "chat"} /><span>{sent ? "Reminded" : "Remind"}</span></button>{!p.canPay ? null : tab === "due" ? <button className="btn main num" onClick={() => setPay({ member: m, kind: "due" })}><span className="verb">Collect </span>{rupees(price!)}</button> : tab !== "absent" && canRenew(m, p.day) && <button className="btn main" onClick={() => setPay({ member: m, kind: "renew" })}>Renew</button>}</div>}</li>; })}
       {!rows.length && <li className="empty">{LISTS[tab][1]}</li>}</ul>
       {rows.length > most && (p.first ? <Link className="btn soft go" href={`${p.base}/dues?list=${tab}`}>See all {rows.length}</Link> : <button className="btn soft go" onClick={() => setMost(most + 50)}>Show more ({rows.length - most})</button>)}</div>
     {pay && <PaySheet {...p} {...pay} onClose={() => setPay(null)} />}

@@ -12,5 +12,5 @@ export default async function Page({ params }: P) {
   if (!g) notFound();
   if (s?.gym.id === g.id) redirect(`/g/${g.slug}/app`);
   const look = lookOf(g);
-  return <Themed look={look} className="door"><div className="door-side"><Plate /><Mark look={look} /><p className="gym-name">{g.name}</p><p>{g.area}, {g.city}</p></div><main className="form-page"><h1>Staff sign in</h1><p className="lead">Members don't need to sign in. Use the pass link your gym sent you.</p><LoginForm /><p className="powered">Runs on {PRODUCT}</p></main></Themed>;
+  return <Themed look={look} className="door"><div className="door-side"><Plate /><Mark look={look} /><p className="gym-name">{g.name}</p><p>{g.area}, {g.city}</p></div><main className="form-page"><h1>Staff sign in</h1><p className="lead">Members don't need to sign in. Use the pass link your gym sent you.</p><LoginForm slug={g.slug} /><p className="powered">Runs on {PRODUCT}</p></main></Themed>;
 }

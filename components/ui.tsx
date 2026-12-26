@@ -75,6 +75,8 @@ export function useGlide<T extends HTMLElement>(key: unknown) {
 // Shows one part of a long page at a time.
 export function Tabs({ names, label, start = 0, className = "", param, children }: { names: string[]; label: string; start?: number; className?: string; param?: string[]; children: ReactNode }) {
   const [at, setAt] = useState(start), id = useId(), list = useGlide<HTMLDivElement>(at), panels = Children.toArray(children);
+  // On a phone the strip is wider than the screen, so bring the open tab into view.
+  useEffect(() => { const box = list.current, tab = box?.children[start] as HTMLElement | undefined; if (box && tab) box.scrollLeft = tab.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2; }, [list, start]);
   const go = (i: number) => { setAt(i); if (param) history.replaceState(null, "", `?part=${param[i]}`); };
   return <div className={`tabset ${className}`}><div className="seg" role="tablist" aria-label={label} ref={list} onKeyDown={(e) => { const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!step) return; e.preventDefault(); const i = (at + step + names.length) % names.length; go(i); document.getElementById(`${id}t${i}`)?.focus(); }}>
     {names.map((n, i) => <button type="button" key={n} role="tab" id={`${id}t${i}`} aria-controls={`${id}p${i}`} aria-selected={i === at} tabIndex={i === at ? 0 : -1} onClick={(e) => { go(i); e.currentTarget.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); }}>{n}</button>)}</div>

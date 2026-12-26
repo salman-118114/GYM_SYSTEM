@@ -6,6 +6,12 @@ import * as a from "@/lib/accounts";
 import { attempt, isAdmin, startSession, tokenOf, visitor } from "@/lib/session";
 import { Stop } from "@/lib/store";
 import { SITE_URL } from "@/lib/brand";
+import { checkDomain, setDomain } from "@/lib/domains";
+import { connectWhatsApp, disconnectWhatsApp } from "@/lib/whatsapp";
+export const saveDomain = async (id: string, domain: string) => act(() => setDomain(id, domain));
+export const tryDomain = async (id: string) => act(() => checkDomain(id));
+export const linkWhatsApp = async (id: string, f: { phoneId: string; accountId: string; token: string }) => act(() => connectWhatsApp(id, f));
+export const unlinkWhatsApp = async (id: string) => act(() => disconnectWhatsApp(id));
 const act = <T>(work: () => Promise<T>) => attempt(async () => { if (!(await isAdmin())) throw new Stop("Please sign in again."); const r = await work(); revalidatePath("/admin"); return r; });
 export const adminLogin = async (email: string, password: string) => attempt(async () => { await a.adminSignIn(email, password, await visitor()); await startSession("admin", null, null); });
 export async function adminLogout() { const t = await tokenOf("admin"); if (t) await a.endSession(t); (await cookies()).delete("admin"); redirect("/admin/login"); }

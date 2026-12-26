@@ -25,7 +25,7 @@ try {
       for t in select tablename from pg_policies where schemaname = 'public' and policyname = 'own_gym' loop
         execute format('grant select, insert, update, delete on %I to gym_app', t);
       end loop;
-      revoke update, delete on payments, memberships from gym_app;
+      revoke update, delete on payments, memberships, refunds from gym_app;
     end $$`);
   });
 } finally { await sql.end(); }

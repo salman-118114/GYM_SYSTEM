@@ -7,7 +7,7 @@ import { CashCount } from "./count";
 import { verdict } from "./verdict";
 export const metadata: Metadata = { title: "Cash closing" };
 export default async function Cash({ params }: { params: Promise<{ slug: string }> }) {
-  const h = await gymPage((await params).slug), day = today(), [past, drawer] = await h.db(async (tx) => [await getClosings(tx), await getDrawer(tx, day)] as const), now = past.find((c) => c.day === day) ?? null;
+  const h = await gymPage((await params).slug, "pay"), day = today(), [past, drawer] = await h.db(async (tx) => [await getClosings(tx), await getDrawer(tx, day)] as const), now = past.find((c) => c.day === day) ?? null;
   // Only says whether cash moved after closing; the expected amount is never sent before the count.
   const moved = Boolean(now && (now.cash_in !== drawer.cash_in || now.cash_out !== drawer.cash_out));
   return <div className="page"><Head title="Cash closing" note={weekDate(day)} back={`${h.base}/more`} /><div className="halves"><section className="card" aria-label="Today's count"><CashCount key={now ? `${now.counted}-${now.leave}` : "open"} slug={h.gym.slug} closed={now} moved={moved} canWrite={h.may.canWrite} /></section>

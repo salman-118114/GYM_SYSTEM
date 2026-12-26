@@ -23,7 +23,7 @@ export function DiscountFields({ full, reasons, off, set }: { full: number; reas
 }
 
 export type PayFor = { member: Member; kind: "due" | "renew" };
-export function PaySheet({ slug, day, plans, reasons, member, kind, onClose }: PayFor & { slug: string; day: string; plans: Plan[]; reasons: string[]; onClose: () => void }) {
+export function PaySheet({ slug, day, plans, reasons, member, kind, onClose }: PayFor & { slug: string; day: string; plans: Plan[]; reasons: string[] | null; onClose: () => void }) {
   const renewing = kind === "renew", over = member.ends < day;
   const [planId, setPlanId] = useState(plans.some((p) => p.id === member.plan_id) ? member.plan_id : ""), [off, setOff] = useState<Off>(null), [mode, setMode] = useState("UPI");
   const plan = plans.find((p) => p.id === planId), full = renewing ? plan?.price ?? 0 : member.due;
@@ -42,7 +42,7 @@ export function PaySheet({ slug, day, plans, reasons, member, kind, onClose }: P
   }}>
     <p className="sub num">{renewing ? `${member.plan_name} plan ${over ? "ended" : "ends"} on ${longDate(member.ends)}` : `${rupees(member.due)} pending`}</p>
     {renewing && <><fieldset><legend>Renew on</legend><PlanPicker plans={plans} value={planId} set={(id) => { setPlanId(id); setTyped(null); setOff(null); setError(""); }} current={member.plan_id} /></fieldset>
-      {plan && <><p className="note num" id="until" role="status">{over ? "Starts today, valid" : "Valid"} until {longDate(until)} ({daysBetween(day, until)} days)</p><DiscountFields full={full} reasons={reasons} off={off} set={(o) => { setOff(o); setTyped(null); }} /></>}</>}
+      {plan && <><p className="note num" id="until" role="status">{over ? "Starts today, valid" : "Valid"} until {longDate(until)} ({daysBetween(day, until)} days)</p>{reasons && <DiscountFields full={full} reasons={reasons} off={off} set={(o) => { setOff(o); setTyped(null); }} />}</>}</>}
     {(!renewing || plan) && <><Amount price={price} value={amount} zero={renewing} set={(v) => { setTyped(v); setError(""); }} />
     {renewing && wholeNumber(amount) < price && <p className="note num">{rupees(price - wholeNumber(amount))} will be added to dues.</p>}
     <ModePicker mode={mode} set={setMode} /></>}<ErrorText>{error}</ErrorText>

@@ -53,7 +53,13 @@ export type Settings = {
   discountReasons: string[]; expenseTypes: string[];
   messages: Record<MessageKey, string>;
   plansChecked: boolean; gateOpened: boolean; checklistHidden: boolean;
+  auto: Record<AutoKey | "agreed", boolean>;
 };
+/* Premium. WhatsApp messages the app can send by itself, and what a staff login may do. */
+export const AUTO = { joined: "Welcome, with QR", receipt: "Payment receipt", due: "Payment pending", expiring: "Plan ending soon", absent: "We miss you" } as const;
+export type AutoKey = keyof typeof AUTO;
+export const RIGHTS = { pay: ["Take payments", "Add members, collect dues, renew, add expenses and close the cash"], discount: ["Give discounts", "Lower a price, with a reason"], reports: ["See reports", "Profit, expenses and monthly figures"] } as const;
+export type Right = keyof typeof RIGHTS;
 export const START_SETTINGS: Settings = {
   absentAfterDays: 7, graceDays: 0, repeatScanHours: 2,
   discountReasons: ["Student", "Friend or family", "Festival offer", "Couple or group"],
@@ -66,9 +72,10 @@ export const START_SETTINGS: Settings = {
     absent: "Hi {first}, we haven't seen you at {gym} for {days} days. Everything okay? Tell us when you're coming and we'll plan a session.",
     ended: "Hi {first}, your {plan} plan at {gym} ended on {date}. Come back any time: it is ₹{amount} to start again."
   },
-  plansChecked: false, gateOpened: false, checklistHidden: false
+  plansChecked: false, gateOpened: false, checklistHidden: false,
+  auto: { joined: false, receipt: false, due: false, expiring: false, absent: false, agreed: false }
 };
-export const fullSettings = (saved: Partial<Settings> | null | undefined): Settings => ({ ...START_SETTINGS, ...saved, messages: { ...START_SETTINGS.messages, ...saved?.messages } });
+export const fullSettings = (saved: Partial<Settings> | null | undefined): Settings => ({ ...START_SETTINGS, ...saved, messages: { ...START_SETTINGS.messages, ...saved?.messages }, auto: { ...START_SETTINGS.auto, ...saved?.auto } });
 export const START_PLANS = [
   { name: "Monthly", days: 30, price: 1500 }, { name: "Quarterly", days: 90, price: 4000 },
   { name: "Half-yearly", days: 180, price: 7000 }, { name: "Yearly", days: 365, price: 12000 }
@@ -83,6 +90,11 @@ export function access(gym: { plan: GymPlan; trial_ends_at: Date; paused: boolea
   const trial = gym.plan === "trial";
   return { trial, paused: gym.paused, canWrite: !gym.paused && (!trial || left > 0), daysLeft: trial ? Math.max(left > 0 ? 1 : 0, Math.ceil((left - 6e4) / 864e5)) : null };
 }
+// What a gym on Premium has switched on. Back on Basic, all of it stops and the records stay.
+export type Extra = { plan: GymPlan; paused: boolean; domain: string | null; domain_on: boolean; wa_number: string | null; wa_ready: string[]; pay_key: string | null };
+export const extras = (g: Extra) => { const premium = g.plan === "premium", on = premium && !g.paused; return { premium, domain: premium && g.domain_on ? g.domain : null, whatsapp: on && Boolean(g.wa_number), pay: on && Boolean(g.pay_key) }; };
+export const profitOf = (f: { collected: number; spent: number; refunded: number }) => f.collected - f.spent - f.refunded;
+export const hourNow = (now = new Date()) => (now.getUTCHours() + Math.floor((now.getUTCMinutes() + 330) / 60)) % 24;
 
 /* Members */
 // Members keep a plan the gym has since removed, so they are counted together under one name.
@@ -92,7 +104,7 @@ export function byPlan(plans: { id: string; name: string }[], active: { plan_id:
 }
 export type Member = {
   id: string; name: string; phone: string; code: string; joined_on: string;
-  plan_id: string; plan_name: string; ends: string; due: number; due_since: string | null; seen_on: string | null;
+  plan_id: string; plan_name: string; ends: string; due: number; due_since: string | null; seen_on: string | null; whatsapp_off: boolean;
 };
 export type Tone = "good" | "warn" | "bad";
 export function statusOf(m: Pick<Member, "ends" | "due">, day: string, graceDays: number): { kind: Tone; text: string } {

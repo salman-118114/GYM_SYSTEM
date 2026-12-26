@@ -7,6 +7,7 @@ import * as a from "../lib/accounts";
 import { access, csv } from "../lib/rules";
 import { contrast, STYLES, themeVars } from "../lib/theme";
 after(finish);
+const HERE = `access-test-${Date.now()}`; // its own visitor, so sign-in limits from other runs do not count here
 const DAY = "2026-12-10";
 
 test("one gym can't see or touch another gym's records", async () => {
@@ -39,8 +40,8 @@ test("registering: same names get different links, one trial per email and phone
 });
 test("sign in, sessions, password change and reset", async () => {
   const g = await newGym();
-  await assert.rejects(a.signIn(g.email, "wrong-password", "t"), /isn't right/);
-  const me = await a.signIn(g.email.toUpperCase(), "correct-horse", "t");
+  await assert.rejects(a.signIn(g.email, "wrong-password", HERE), /isn't right/);
+  const me = await a.signIn(g.email.toUpperCase(), "correct-horse", HERE);
   assert.equal(me.slug, g.slug);
   const { token } = await a.openSession("owner", me.ownerId, me.gymId);
   const session = (await a.readSession(token))!;
@@ -48,16 +49,16 @@ test("sign in, sessions, password change and reset", async () => {
   assert.equal(await a.isAdminToken(token), false);
   assert.equal(await a.readSession("made-up"), null);
   const other = await a.openSession("owner", me.ownerId, me.gymId);
-  await a.changePassword(me.ownerId, "correct-horse", "battery-staple", session.tokenHash);
+  await a.changePassword({ ownerId: me.ownerId! }, "correct-horse", "battery-staple", session.tokenHash);
   assert.equal(await a.readSession(other.token), null, "other devices are signed out");
   const reset = await a.makeReset(g.gymId);
   assert.equal(await a.readSession(reset), null, "a reset link is not a sign-in");
   await a.useReset(reset, "third-password");
   await assert.rejects(a.useReset(reset, "fourth-password"), /used/);
   assert.equal(await a.readSession(token), null);
-  await a.signIn(g.email, "third-password", "t");
-  for (let i = 0; i < 8; i++) await a.signIn(g.email, "nope-nope", "t").catch(() => {});
-  await assert.rejects(a.signIn(g.email, "third-password", "t"), /Too many/);
+  await a.signIn(g.email, "third-password", HERE);
+  for (let i = 0; i < 8; i++) await a.signIn(g.email, "nope-nope", HERE).catch(() => {});
+  await assert.rejects(a.signIn(g.email, "third-password", HERE), /Too many/);
 });
 test("owner PIN locks after five wrong tries", async () => {
   const g = await newGym();

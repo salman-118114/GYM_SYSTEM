@@ -5,12 +5,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { ErrorText, Sheet, toast, useAct, useGlide } from "@/components/ui";
 import { plural } from "@/lib/rules";
-import { bookDemo } from "./actions";
+import type { Can } from "@/lib/session";
+import { bookDemo, clearPayProblem, clearScans } from "./actions";
 
-type Item = [string, string, IconName, boolean?];
-const DAILY: Item[] = [["", "Today", "home"], ["/members", "Members", "people"], ["/checkin", "Check in", "scan"], ["/dues", "Dues", "rupee"]];
-const MONEY: Item[] = [["/cash", "Cash closing", "cash"], ["/expenses", "Expenses", "receipt"], ["/reports", "Reports", "chart", true], ["/settings", "Settings", "sliders", true]];
-const DOCK: Item[] = [["", "Today", "home"], ["/members", "Members", "people"], ["/dues", "Dues", "rupee"], ["/more", "More", "menu"]];
+type Item = [string, string, IconName, keyof Can];
+const DAILY: [string, string, IconName][] = [["", "Today", "home"], ["/members", "Members", "people"], ["/checkin", "Check in", "scan"], ["/dues", "Dues", "rupee"]];
+const MONEY: Item[] = [["/cash", "Cash closing", "cash", "pay"], ["/expenses", "Expenses", "receipt", "pay"], ["/reports", "Reports", "chart", "reports"], ["/settings", "Settings", "sliders", "owner"]];
+const DOCK: [string, string, IconName][] = [["", "Today", "home"], ["/members", "Members", "people"], ["/dues", "Dues", "rupee"], ["/more", "More", "menu"]];
 const UNDER_MORE = ["/checkin", "/cash", "/expenses", "/reports", "/settings"];
 export const openQuick = () => window.dispatchEvent(new Event("quick"));
 const isOn = (at: string, url: string) => url === "" ? at === "" : at.startsWith(url) || (url === "/more" && UNDER_MORE.some((u) => at.startsWith(u)));
@@ -22,14 +23,14 @@ function useAt(base: string) {
   return [to?.from === at ? to.url : at, (url: string) => setTo({ from: at, url })] as const;
 }
 function Busy() { return useLinkStatus().pending ? <i className="busy" aria-hidden="true" /> : null; }
-const links = (items: Item[], base: string, at: string, go: (url: string) => void) => items.map(([url, name, icon]) => <Link key={url} href={base + url} onNavigate={() => go(url)} aria-current={isOn(at, url) ? "page" : undefined}><Icon name={icon} /><span>{name}</span><Busy /></Link>);
+const links = (items: (Item | [string, string, IconName])[], base: string, at: string, go: (url: string) => void) => items.map(([url, name, icon]) => <Link key={url} href={base + url} onNavigate={() => go(url)} aria-current={isOn(at, url) ? "page" : undefined}><Icon name={icon} /><span>{name}</span><Busy /></Link>);
 
 // On a computer everything sits one click away at the side.
-export function Side({ base, desk, gym, foot }: { base: string; desk: boolean; gym: ReactNode; foot: ReactNode }) {
-  const [at, go] = useAt(base), box = useGlide<HTMLElement>(at + desk);
+export function Side({ base, can, gym, foot }: { base: string; can: Can; gym: ReactNode; foot: ReactNode }) {
+  const [at, go] = useAt(base), box = useGlide<HTMLElement>(at + can.owner);
   return <aside className="side"><Link className="side-gym" href={base}>{gym}</Link>
     <button className="find-btn" onClick={openQuick}><Icon name="search" /><span>Find anyone</span><kbd>Ctrl K</kbd></button>
-    <nav aria-label="Main" ref={box}>{links(DAILY, base, at, go)}<hr />{links(MONEY.filter((i) => !i[3] || !desk), base, at, go)}</nav>
+    <nav aria-label="Main" ref={box}>{links(DAILY, base, at, go)}{(can.pay || can.reports) && <hr />}{links(MONEY.filter((i) => can[i[3]]), base, at, go)}</nav>
     <div className="side-end">{foot}</div></aside>;
 }
 // On a phone the middle button does the everyday jobs from any screen.
@@ -49,6 +50,15 @@ export function TrialBar({ slug, trial, paused, canWrite, daysLeft }: { slug: st
       <label className="field">When is a good time?<input className="text" name="note" maxLength={200} placeholder="Tomorrow after 2 pm" /></label><ErrorText>{error}</ErrorText>
       <div className="sheet-acts"><button type="button" className="btn soft" onClick={() => setOpen(false)}>Cancel</button><button className="btn main" disabled={pending}>Request a call</button></div></form></Sheet>}
   </aside>;
+}
+// Clears one member's alert once the owner has spoken to them.
+export function ClearScans({ slug, id, name, upTo }: { slug: string; id: string; name: string; upTo: Date }) {
+  const { run, pending, error } = useAct();
+  return <><button className="btn soft" disabled={pending} aria-label={`Clear the alert for ${name}`} onClick={() => run(() => clearScans(slug, id, upTo), () => toast(`${name}'s alert is cleared`))}>Clear</button>{error && <ErrorText>{error}</ErrorText>}</>;
+}
+export function ClearProblem({ slug, id }: { slug: string; id: string }) {
+  const { run, pending, error } = useAct();
+  return <><button className="btn soft" disabled={pending} onClick={() => run(() => clearPayProblem(slug, id), () => toast("Marked as sorted"))}>Sorted</button>{error && <ErrorText>{error}</ErrorText>}</>;
 }
 // Keeps a screen up to date while it is open, such as after a scan at the gate.
 export function KeepFresh({ seconds = 20 }: { seconds?: number }) {

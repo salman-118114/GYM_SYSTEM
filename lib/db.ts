@@ -10,9 +10,10 @@ export const sql = (store.gymSql ??= make());
 export type Tx = postgres.TransactionSql<{ day: string }>;
 
 // All work on a gym's data goes through here. The database itself then hides every other gym's rows.
-export function inGym<T>(gymId: string, work: (tx: Tx) => Promise<T>): Promise<T> {
+// `by` is the name saved next to new payments, discounts and expenses.
+export function inGym<T>(gymId: string, work: (tx: Tx) => Promise<T>, by = ""): Promise<T> {
   return sql.begin(async (tx) => {
-    await tx`select set_config('app.gym_id', ${gymId}, true)`;
+    await tx`select set_config('app.gym_id', ${gymId}, true), set_config('app.saved_by', ${by}, true)`;
     await tx`set local role gym_app`;
     return work(tx as unknown as Tx);
   }) as Promise<T>;

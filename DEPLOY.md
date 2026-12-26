@@ -9,6 +9,8 @@ One app and one database serve every gym. Make two copies of steps 1 to 4: a **t
    - `SITE_URL`: `https://yourdomain.com`, without a slash at the end
    - `ADMIN_EMAIL` and `ADMIN_PASSWORD`: your login for `/admin`, with a long password used nowhere else
    - `SUPPORT_WHATSAPP`: your number with 91 in front, or leave it empty
+   - `SECRETS_KEY`: 32 random characters or more. Needed before any gym connects WhatsApp or Razorpay. Keep a copy outside the server: if it changes, those gyms must connect again
+   - `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` and, if you use one token for every gym, `WHATSAPP_TOKEN`: only for WhatsApp messages, see Premium below
 4. **Domain.** Point the domain at the server, add it to the app on port **3000**, and turn on HTTPS. The gate camera only works over HTTPS.
 
 The database is set up by itself when the app starts.
@@ -27,6 +29,23 @@ The database is set up by itself when the app starts.
 ## Updating
 
 Work on `product`, look at the test copy, then merge to `main`. GitHub runs every test on each push.
+
+## Premium, for each gym
+
+Set the gym to Premium in `/admin` first. Staff logins then work straight away: the owner adds them in Settings.
+
+**Own web address.** The gym buys the address.
+1. In `/admin`, save it on the gym.
+2. Where the address was bought, point its A record at this server.
+3. In Dokploy, add it to the app on port 3000 with HTTPS. Do the same for `www`.
+4. In `/admin`, press "Check and turn on".
+
+**WhatsApp messages.** Once, for you: make a business app in Meta for Developers, add WhatsApp, and get your business verified. Set the webhook address to `https://yourdomain.com/api/whatsapp`, with your `WHATSAPP_VERIFY_TOKEN`, and subscribe to `messages`. For each gym:
+1. Use a number that isn't in the WhatsApp Business app; a number in use there can't be connected here.
+2. In `/admin`, enter the phone number ID, the account ID and a permanent token.
+3. Wait for WhatsApp to approve the five wordings. The gym then turns on what it wants in Settings, Messages.
+
+**Online payment.** The gym opens its own Razorpay account and enters the keys itself in Settings, Payments. Try it with test keys on the test copy first, because test payments are saved like real ones.
 
 ## If something goes wrong
 

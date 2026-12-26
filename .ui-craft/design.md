@@ -4,7 +4,7 @@
 - Story: the gym's name is cast into a weight plate. Scrolling turns the plate to face you and takes you through its hole into the gym's own app. Then why it exists, one day (5:45 am to 10 pm, the light changes with the hour), the paper register becoming the app, four styles, the gym's website, and the plate again.
 - Near-black hall, one light, and the visitor's colour as the only colour. Archivo wide at 640. Colour choices are small plates. Heavy, slow easing (`--out`); nothing bounces.
 - `plate.ts` makes the 3D plate in code. `motion.ts` is the only scroll loop. The scroll scenes sit inside one CSS block for "motion allowed and scripts on"; without it the page still reads top to bottom.
-- No prices, reviews or customer numbers until they are real. Premium features say "Coming soon".
+- No prices, reviews or customer numbers until they are real. WhatsApp messages and online payment say "Coming soon" on the website until the Meta and Razorpay accounts are approved.
 ## The app
 - Phone first. The owner should understand the day in 10 seconds. Phone: Today, Members, a plus button, Dues, More. Computer: every page in the side menu.
 - "Find anyone" (plus button or Ctrl+K) does the everyday jobs from any screen: check in, collect, renew, open.
@@ -18,6 +18,6 @@
 - The gate shows a first name only and never says why someone must see the desk. No door lock.
 - No plan is preselected when adding a member. Discounts need a reason, not approval. Payments can't be undone.
 - Cash closing asks for the count before showing the expected amount.
-- Front desk mode hides profit, reports and settings behind the owner PIN, checked on the server. No staff logins.
+- Front desk mode hides profit, reports and settings behind the owner PIN, checked on the server. Staff logins are Premium only, and only the owner clears a scan alert.
 - After the trial everything is view only, and downloads still work.
 - `.text` is the text field style. Don't use it for messages.

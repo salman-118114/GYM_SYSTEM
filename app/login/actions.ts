@@ -6,9 +6,9 @@ import { Stop } from "@/lib/store";
 import { cleanPhone, emailProblem, clean } from "@/lib/rules";
 import { cookies } from "next/headers";
 
-export const login = async (email: string, password: string) => attempt(async () => {
-  const me = await signIn(email, password, await visitor());
-  await startSession("owner", me.ownerId, me.gymId);
+export const login = async (email: string, password: string, slug = "") => attempt(async () => {
+  const me = await signIn(email, password, await visitor(), clean(slug, 60));
+  await startSession(me.staffId ? "staff" : "owner", me.ownerId, me.gymId, me.staffId);
   return me.slug;
 });
 export async function logout(to: string) {
