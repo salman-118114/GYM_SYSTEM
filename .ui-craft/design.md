@@ -4,7 +4,9 @@
 - Story: the gym's name is cast into a weight plate. Scrolling turns the plate to face you and takes you through its hole into the gym's own app. Then why it exists, one day (5:45 am to 10 pm, the light changes with the hour), the paper register becoming the app, four styles, the two plans, what Premium does, and the plate again.
 - Near-black hall, one light, and the visitor's colour as the only colour. Archivo wide at 640. Colour choices are small plates. Heavy, slow easing (`--out`); nothing bounces.
 - `plate.ts` makes the 3D plate in code. `motion.ts` is the only scroll loop. The scroll scenes sit inside one CSS block for "motion allowed and scripts on"; without it the page still reads top to bottom.
-- No prices, reviews or customer numbers until they are real. Premium is explained in full and never says "Coming soon": gyms book it, pay, and we set it up. Never promise a number of days, because WhatsApp and Razorpay checks take their own time. WhatsApp and Razorpay charges are the gym's own. We don't offer gym websites in any plan.
+- Three plans since 27 Dec 2026: Basic, Premium and Custom (an app built for one gym, priced and dated per gym in writing). Custom is planned on a call, so the page gives examples, never a fixed list or date.
+- Prices (27 Dec 2026): Basic and Premium only, from `PRICES` in `lib/brand.ts`. Benefits lead and the price sits small under them, yearly first, always with the full yearly amount, the monthly price and the setup fee. Custom shows no price.
+- No reviews or customer numbers until they are real. Premium is explained in full and never says "Coming soon": gyms book it, pay, and we set it up. Never promise a number of days, because WhatsApp and Razorpay checks take their own time. WhatsApp and Razorpay charges are the gym's own. We don't offer gym websites in any plan.
 ## The app
 - Phone first. The owner should understand the day in 10 seconds. Phone: Today, Members, a plus button, Dues, More. Computer: every page in the side menu.
 - "Find anyone" (plus button or Ctrl+K) does the everyday jobs from any screen: check in, collect, renew, open.

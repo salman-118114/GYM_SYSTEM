@@ -184,7 +184,7 @@ export async function useReset(token: string, password: string) {
 }
 
 /* Requests that reach the admin panel */
-export async function addRequest(kind: "demo" | "premium" | "website" | "password", f: { name?: string; phone?: string; gymName?: string; note?: string; gymId?: string }) {
+export async function addRequest(kind: "demo" | "premium" | "custom" | "website" | "password", f: { name?: string; phone?: string; gymName?: string; note?: string; gymId?: string }) {
   if (f.gymId && (await sql`select 1 from requests where gym_id = ${f.gymId} and kind = ${kind} and not done`).length) await sql`update requests set note = ${clean(f.note, 300)}, created_at = now() where gym_id = ${f.gymId} and kind = ${kind} and not done`; // still one line in the panel
   else await sql`insert into requests (kind, gym_id, name, phone, gym_name, note) values (${kind}, ${f.gymId ?? null}, ${clean(f.name, 60)}, ${clean(f.phone, 200)}, ${clean(f.gymName, 60)}, ${clean(f.note, 300)})`;
   alertAdmin().catch((e) => console.error("Alert not sent", e.message)); // the visitor doesn't wait for this
@@ -199,7 +199,7 @@ export const adminGyms = () => sql<AdminGym[]>`
     (select count(*)::int from members m where m.gym_id = g.id) as members,
     (select count(*)::int from checkins c where c.gym_id = g.id and c.at > now() - interval '7 days') as visits_week
   from gyms g join lateral (select * from owners where gym_id = g.id order by created_at limit 1) o on true order by g.created_at desc`;
-export type Request = { id: string; gym_id: string | null; kind: "demo" | "premium" | "website" | "password"; name: string; phone: string; gym_name: string; note: string; done: boolean; created_at: Date; slug: string | null };
+export type Request = { id: string; gym_id: string | null; kind: "demo" | "premium" | "custom" | "website" | "password"; name: string; phone: string; gym_name: string; note: string; done: boolean; created_at: Date; slug: string | null };
 export const adminRequests = () => sql<Request[]>`select r.*, g.slug from requests r left join gyms g on g.id = r.gym_id order by r.done, r.created_at desc limit 200`;
 const gymId = (id: string) => { if (!isId(id)) throw new Stop("This gym can't be found."); return id; };
 export async function extendTrial(id: string, days: number) {

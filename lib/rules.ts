@@ -103,7 +103,7 @@ export const START_PLANS = [
   { name: "Monthly", days: 30, price: 1500 }, { name: "Quarterly", days: 90, price: 4000 },
   { name: "Half-yearly", days: 180, price: 7000 }, { name: "Yearly", days: 365, price: 12000 }
 ];
-export const KIND: Record<string, string> = { demo: "Call request", premium: "Premium", website: "Wants a website", password: "New password" };
+export const KIND: Record<string, string> = { demo: "Call request", premium: "Premium", custom: "Custom app", website: "Wants a website", password: "New password" };
 
 /* Trial and plans. A gym that can't write can still look at and download everything. */
 export type GymPlan = "trial" | "basic" | "premium";

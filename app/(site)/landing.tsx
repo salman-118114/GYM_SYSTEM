@@ -6,7 +6,8 @@ import { Icon } from "@/components/icons";
 import { MiniApp } from "@/components/mini-app";
 import { type Look } from "@/components/themed";
 import { ErrorText, Field, useAct } from "@/components/ui";
-import { waLink } from "@/lib/rules";
+import { PRICES } from "@/lib/brand";
+import { rupees, waLink } from "@/lib/rules";
 import { STYLES, onColor, readable, themeVars, type StyleId } from "@/lib/theme";
 import { askDemo } from "./actions";
 import { startMotion, type Motion } from "./motion";
@@ -23,7 +24,7 @@ const DAY: { time: string; part: string; title: string; text: string }[] = [
 const OLD: [string, string, string, string][] = [["Rohit V.  qtrly  12 Jan  bal 2500", "Rohit V.", "Quarterly, ends 12 January", "₹2,500 due"], ["Fatima  yearly  3 Aug  6000 bal", "Fatima", "Yearly, ends 3 August", "₹6,000 due"], ["Imran  mthly  28 Dec  paid", "Imran", "Monthly, ends 28 December", "Paid"], ["Sneha R.  6 mth  19 Mar  paid", "Sneha R.", "Half-yearly, ends 19 March", "Paid"], ["Arjun  qtrly  2 Feb  bal 800", "Arjun", "Quarterly, ends 2 February", "₹800 due"]];
 
 export function Landing({ product, whatsapp }: { product: string; whatsapp: string }) {
-  const [typed, setTyped] = useState(""), [picked, setPicked] = useState<string | null>(null), [style, setStyle] = useState<StyleId>("iron"), [example, setExample] = useState(0), [at, setAt] = useState(0), [flat, setFlat] = useState(false), [premium, setPremium] = useState(false);
+  const [typed, setTyped] = useState(""), [picked, setPicked] = useState<string | null>(null), [style, setStyle] = useState<StyleId>("iron"), [example, setExample] = useState(0), [at, setAt] = useState(0), [flat, setFlat] = useState(false), [want, setWant] = useState<Want>("demo");
   const site = useRef<HTMLDivElement>(null), motion = useRef<Motion | null>(null), auto = useRef(false), mine = typed.trim();
   const name = mine || EXAMPLES[example][0], color = picked ?? EXAMPLES[example][1], look: Look = { name, style, color, logo: null };
   const start = `/register?${new URLSearchParams({ name: mine, color: color.slice(1), style })}`;
@@ -39,7 +40,7 @@ export function Landing({ product, whatsapp }: { product: string; whatsapp: stri
 
   const vars = { "--brand": color, "--on-brand": onColor(color), "--lit": readable(color, ["#060708", "#111417"], true) } as CSSProperties;
   return <div className="site" style={vars} ref={site}>
-    <header className="s-head"><Link href="/" className="s-logo">{product}</Link><nav aria-label="Main"><a href="#day">How it works</a><a href="#plans">Plans</a><a href="#premium">Premium</a><a href="#questions">Questions</a></nav><Link href="/login" className="s-in">Sign in</Link><Link href={start} className="s-btn small">Start free</Link></header>
+    <header className="s-head"><Link href="/" className="s-logo">{product}</Link><nav aria-label="Main"><a href="#day">How it works</a><a href="#plans">Plans</a><a href="#premium">Premium</a><a href="#custom">Custom</a><a href="#questions">Questions</a></nav><Link href="/login" className="s-in">Sign in</Link><Link href={start} className="s-btn small">Start free</Link></header>
 
     <main>
     <section className="hero"><div className="hero-stage">
@@ -47,7 +48,7 @@ export function Landing({ product, whatsapp }: { product: string; whatsapp: stri
       <div className="hero-say"><h1>An app with your name cast into it.</h1><p>Check-ins, payments, dues and renewals for your gym, in your own name, logo and colours.</p>
         <div className="cast"><label htmlFor="gym-name">Put your gym on the plate</label><input id="gym-name" value={typed} maxLength={22} autoComplete="off" spellCheck={false} placeholder="Your gym's name" onChange={(e) => setTyped(e.target.value)} />
           <div className="discs" role="group" aria-label="Choose your colour">{COLORS.map(([n, c]) => <button key={c} style={{ "--c": c } as CSSProperties} aria-label={n} title={n} aria-pressed={c === color} onClick={() => setPicked(c)} />)}</div></div>
-        <div className="s-acts"><Link href={start} className="s-btn">Start free for 7 days</Link><a href="#demo" className="s-link">Book a demo</a></div></div>
+        <div className="s-acts"><Link href={start} className="s-btn">Start free for 7 days</Link><a href="#demo" className="s-link" onClick={() => setWant("demo")}>Book a demo</a></div></div>
       <p className="hero-mid">Cast once. It's on every screen, at your gate and on every member's pass.</p>
       <div className="through"><div className="glow" /><h2>Everything inside is yours too.</h2><div className="hold"><Phone><MiniApp look={look} /></Phone></div><p>This is what you see each morning: what came in, who's here and who still owes you.</p></div>
     </div></section>
@@ -69,8 +70,9 @@ export function Landing({ product, whatsapp }: { product: string; whatsapp: stri
       <div className="fan-row" role="group" aria-label="Choose a style">{(Object.keys(STYLES) as StyleId[]).map((id, i) => <button key={id} style={{ "--i": i - 1.5 } as CSSProperties} aria-pressed={style === id} onClick={() => setStyle(id)}><span className="fan-ph"><Phone><MiniApp look={{ ...look, style: id }} /></Phone></span><b>{STYLES[id].name}</b><small>{style === id ? "Your choice" : STYLES[id].note}</small></button>)}</div></section>
 
     <section className="plans" id="plans"><div className="s-wrap"><h2>Start with all of Basic, free for 7 days.</h2>
-      <div className="plan-two"><article className="basic"><h3>Basic</h3><p>Everything a gym needs, every day.</p><ul>{["Members, plans, payments and dues", "Renewals, part payments and discounts", "QR passes, gate screen and desk check-in", "WhatsApp reminders, ready to send", "Enquiries, with a day to call back", "Receipts and GST bills", "Personal training, by trainer", "Freeze a plan when someone is away", "Expenses, cash closing and reports", "Your logo, colour and style"].map((x) => <li key={x}><Icon name="check" />{x}</li>)}</ul><Link href={start} className="s-btn">Start free for 7 days</Link></article>
-        <article><h3>Premium</h3><p>Everything in Basic, and we set these up for you.</p><ul>{["A login for each staff member", "WhatsApp messages that send themselves", "Members pay online from their pass", "Set up and explained by us"].map((x) => <li key={x}><Icon name="check" />{x}</li>)}</ul><a href="#premium" className="s-btn line">See what Premium does</a></article></div>
+      <div className="plan-two"><article className="basic"><h3>Basic</h3><p>Know who has paid, who is here today and who is about to leave.</p><ul>{["Members, plans, payments and dues", "Renewals, part payments and discounts", "QR passes, gate screen and desk check-in", "WhatsApp reminders, ready to send", "Enquiries, with a day to call back", "Receipts and GST bills", "Personal training, by trainer", "Freeze a plan when someone is away", "Expenses, cash closing and reports", "Your logo, colour and style"].map((x) => <li key={x}><Icon name="check" />{x}</li>)}</ul><Price of={PRICES.basic} /><Link href={start} className="s-btn">Start free for 7 days</Link></article>
+        <article><h3>Premium</h3><p>Everything in Basic, with reminders and renewals that run without you.</p><ul>{["A login for each staff member", "WhatsApp messages that send themselves", "Members pay online from their pass", "Set up and explained by us"].map((x) => <li key={x}><Icon name="check" />{x}</li>)}</ul><Price of={PRICES.premium} /><a href="#premium" className="s-btn line">See what Premium does</a></article>
+        <article><h3>Custom</h3><p>Everything in Premium, plus an app we build only for your gym.</p><ul>{["A login for every member", "Rewards for visits, renewals and friends they bring", "Features made for how your gym works", "Planned with you before we build"].map((x) => <li key={x}><Icon name="check" />{x}</li>)}</ul><a href="#custom" className="s-btn line">See how Custom works</a></article></div>
       <p className="s-small">No card needed. After the 7 days, book a demo and we'll start your plan. Until then your records stay safe, and you can still see and download them.</p></div></section>
 
     <section className="prem" id="premium"><div className="s-wrap"><h2>Premium takes the front desk work off your hands.</h2><p className="s-lead">You book it with us and we do the setup.</p>
@@ -80,10 +82,19 @@ export function Landing({ product, whatsapp }: { product: string; whatsapp: stri
         <div className="themed prem-pic chat" style={themed(look)} aria-hidden="true"><p>Hi Meera, we got your payment of ₹4,000 at {name}. Your quarterly plan is valid until 26 March 2027.<small>6:21 pm</small></p><p>Hi Rohit, your plan at {name} ends in 3 days. You can renew at the desk or from your pass.<small>10:05 am</small></p></div></div>
       <div className="prem-one"><div><h3>Members pay from their own phone</h3><p>A member opens their pass, taps Pay and uses UPI, a card or net banking. They can clear dues or renew their plan without coming to the desk.</p><p>The money goes straight to your Razorpay account. Your app updates by itself, and the new end date shows on their pass.</p></div>
         <div className="themed prem-pic pay" style={themed(look)} aria-hidden="true"><span>Pending payment</span><b className="num">₹2,500</b><i>Pay ₹2,500 now</i><span>UPI, card or net banking</span></div></div>
-      <div className="prem-how"><div><h3>How it starts</h3><ol><li><b>Book it with us.</b> We call you, answer your questions and agree the price.</li><li><b>Pay and share your details.</b> We need a phone number for the messages and your Razorpay account. We'll help you open one.</li><li><b>We set it up for you.</b> WhatsApp and Razorpay check each new business first, so we'll tell you the expected date before you pay. When it's ready, we show you and your staff how it works.</li></ol></div>
-        <div><h3>What it costs to run</h3><p>WhatsApp charges for each message, and Razorpay takes a fee from each online payment. You pay them directly at their own rates. We add nothing on top.</p><a href="#demo" className="s-btn" onClick={() => setPremium(true)}>Book Premium</a></div></div></div></section>
+      <div className="prem-how"><div><h3>How it starts</h3><ol><li><b>Book it with us.</b> We call you, answer your questions and go through what you want switched on.</li><li><b>Pay and share your details.</b> We need a phone number for the messages and your Razorpay account. We'll help you open one.</li><li><b>We set it up for you.</b> WhatsApp and Razorpay check each new business first, so we'll tell you the expected date before you pay. When it's ready, we show you and your staff how it works.</li></ol></div>
+        <div><h3>What it costs to run</h3><p>The one-time setup is {rupees(PRICES.premium.setup)}. WhatsApp charges for each message, and Razorpay takes a fee from each online payment. You pay them directly at their own rates. We add nothing on top.</p><a href="#demo" className="s-btn" onClick={() => setWant("premium")}>Book Premium</a></div></div></div></section>
+
+    <section className="prem" id="custom"><div className="s-wrap"><h2>Need something no other gym has?</h2><p className="s-lead">We build an app only for you, with every feature of Basic and Premium already in it.</p>
+      <div className="prem-one"><div><h3>Your members get an app of their own</h3><p>Each member signs in to see their plan, visits, payments and receipts, in your gym's name and colours.</p><p>Want workout plans or class booking in it too? Tell us, and we'll plan it with you.</p></div>
+        <div className="themed prem-pic" style={themed(look)} aria-hidden="true">{[["Quarterly plan", "Valid until 26 March 2027", "Active"], ["Visits this month", "Last one today, 6:21 pm", "14"], ["Reward points", "180 more for a free T-shirt", "820"]].map(([n, j, r]) => <div className="prem-row" key={n}><span><b>{n}</b><small>{j}</small></span><em className="num">{r}</em></div>)}</div></div>
+      <div className="prem-one"><div><h3>Rewards that bring people back</h3><p>Members earn points when they turn up, renew on time or bring a friend. You decide what earns points and what they can be spent on.</p></div>
+        <div className="themed prem-pic" style={themed(look)} aria-hidden="true">{[["Came to the gym", "+10"], ["Renewed on time", "+100"], ["Brought a friend", "+250"]].map(([n, r]) => <div className="prem-row" key={n}><span><b>{n}</b></span><em className="num">{r}</em></div>)}</div></div>
+      <div className="prem-how"><div><h3>How we build it</h3><ol><li><b>Tell us what you need.</b> We call you and go through how your gym works.</li><li><b>Agree it in writing.</b> You get a list of what we'll build, the price and the expected date before you pay anything.</li><li><b>See it as it grows.</b> We show you the app along the way, then set it up and train your staff.</li></ol></div>
+        <div><h3>Not sure you need it?</h3><p>Start with Basic. If you want your own app later, your members and payments can move with you.</p><a href="#demo" className="s-btn" onClick={() => setWant("custom")}>Plan my app</a></div></div></div></section>
 
     <section className="s-ask" id="questions"><div className="s-wrap ask-grid"><h2>Questions owners ask</h2><div>{[
+      ["Do I have to pay for a whole year?", `No, you can pay month by month. Paying yearly costs less: you save ${rupees(saved(PRICES.basic))} a year on Basic and ${rupees(saved(PRICES.premium))} on Premium.`],
       ["Can I give GST bills?", "Yes. Add your GST number in Settings and each sale gets a numbered tax bill with CGST and SGST worked out. Gyms without a GST number give simple numbered receipts."],
       ["What if a member travels or gets injured?", "Freeze their plan for the days they're away. The end date moves by the same number of days, and if they come back early the freeze ends when they scan."],
       ["Do my members need to install an app?", "No. Each member gets their own link on WhatsApp. It opens their pass with their QR, plan and end date."],
@@ -92,11 +103,12 @@ export function Landing({ product, whatsapp }: { product: string; whatsapp: stri
       ["Can my front desk see my profit?", "Not if you don't want them to. Set an owner PIN and hand over the app. Profit, reports and settings stay hidden."],
       ["When can I start using Premium?", "Staff logins can start as soon as your plan does. WhatsApp and Razorpay check each new business themselves, and that time isn't in our hands. We'll tell you the expected date before you pay, and keep you updated."],
       ["Are there other costs with Premium?", "Yes, two that you pay directly: WhatsApp's charge for each message and Razorpay's fee on each online payment. Only what you use is charged."],
+      ["Can you add a feature only my gym needs?", "Yes, that's what Custom is for. We plan it with you, agree the price and build it into an app made for your gym."],
       ["I have two branches. Will this work?", "Right now it's made for a gym with one location. Each branch would need its own account."],
       ["What happens to my data if I stop?", "It stays yours. You can download your members and payments, even after the trial ends."]
     ].map(([q, a]) => <details key={q}><summary>{q}<Icon name="plus" /></summary><p>{a}</p></details>)}</div></div></section>
 
-    <section className="s-ask demo" id="demo"><div className="s-wrap ask-grid"><div><h2>{premium ? "Book Premium with us." : "Let us show you around."}</h2><p className="s-lead">{premium ? "Tell us when you're free. We'll call, agree the price and start your setup once you pay." : "Tell us when you're free. We'll call, walk through it with your gym's name on it, and answer everything."}</p>{whatsapp && <p><a className="s-link" href={waLink(whatsapp, `Hi, I run ${mine || "a gym"} and I'd like ${premium ? "to book Premium" : "a demo"}.`)}>Message us on WhatsApp</a></p>}</div><DemoForm gym={mine} premium={premium} whatsapp={whatsapp} /></div></section>
+    <section className="s-ask demo" id="demo"><div className="s-wrap ask-grid"><div><h2>{ASK[want].title}</h2><p className="s-lead">{ASK[want].text}</p>{whatsapp && <p><a className="s-link" href={waLink(whatsapp, `Hi, I run ${mine || "a gym"} and I'd like ${ASK[want].say}.`)}>Message us on WhatsApp</a></p>}</div><DemoForm gym={mine} want={want} whatsapp={whatsapp} /></div></section>
 
     <section className="end"><div className="end-stage">{flat && <FlatPlate name={name} />}<div className="end-say"><h2>{mine ? "Your name is already on it." : "Now put your name on it."}</h2><Link href={start} className="s-btn">Start free for 7 days</Link></div></div></section>
     </main>
@@ -104,12 +116,23 @@ export function Landing({ product, whatsapp }: { product: string; whatsapp: stri
   </div>;
 }
 
+type Cost = { month: number; year: number; setup: number };
+const saved = (c: Cost) => c.month * 12 - c.year;
+// Yearly comes first because it costs less. The full amount and the monthly price are always shown with it.
+const Price = ({ of: c }: { of: Cost }) => <div className="price num"><p><b>{rupees(Math.round(c.year / 12))} a month</b> when you pay yearly</p><p>{rupees(c.year)} a year. <em>You save {rupees(saved(c))}.</em></p><p>Or {rupees(c.month)} paid monthly.{c.setup > 0 && ` One-time setup ${rupees(c.setup)}.`}</p></div>;
+type Want = "demo" | "premium" | "custom";
+// What the form at the bottom says, by what they pressed.
+const ASK: Record<Want, { title: string; text: string; say: string; asked: string; button: string }> = {
+  demo: { title: "Let us show you around.", text: "Tell us when you're free. We'll call, walk through it with your gym's name on it, and answer everything.", say: "a demo", asked: "a call", button: "Request a call" },
+  premium: { title: "Book Premium with us.", text: "Tell us when you're free. We'll call, answer your questions and start your setup once you pay.", say: "to book Premium", asked: "Premium", button: "Book Premium" },
+  custom: { title: "Let's plan your app.", text: "Tell us what you have in mind. We'll call, go through it with you and send you a price.", say: "an app built for my gym", asked: "a custom app", button: "Plan my app" }
+};
 // For the few devices that can't draw 3D.
 const FlatPlate = ({ name }: { name: string }) => <svg className="flat" viewBox="-100 -100 200 200" aria-hidden="true"><circle r="98" fill="#1b1e21" /><circle r="88" fill="#131517" stroke="#2b2f33" /><circle r="30" fill="#aeb5ba" /><circle r="11" fill="#060708" /><path id="ring" d="M-60 0a60 60 0 01120 0" fill="none" /><text textAnchor="middle"><textPath href="#ring" startOffset="50%">{name.toUpperCase()}</textPath></text></svg>;
 
-function DemoForm({ gym, premium, whatsapp }: { gym: string; premium: boolean; whatsapp: string }) {
+function DemoForm({ gym, want, whatsapp }: { gym: string; want: Want; whatsapp: string }) {
   const { run, pending, error } = useAct(), [sent, setSent] = useState("");
   if (sent) return <div role="status"><p className="d-sent">Thank you. We'll call you soon.</p>{whatsapp && <p><a className="s-link" href={waLink(whatsapp, sent)}>In a hurry? Send it on WhatsApp too</a></p>}</div>;
-  return <form className="themed d-form" style={themeVars("iron", "#f5b301") as CSSProperties} noValidate onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget), t = (k: string) => String(d.get(k) ?? ""); run(() => askDemo({ name: t("name"), gym: t("gym"), phone: t("phone"), time: t("time"), website: t("website"), premium }), () => setSent(`Hi, I'm ${t("name").trim()}${t("gym").trim() && ` from ${t("gym").trim()}`}. I asked for ${premium ? "Premium" : "a call"} on your website. My number is ${t("phone").trim()}.${t("time").trim() && ` Good time to call: ${t("time").trim()}`}`)); }}>
-    <Field label="Your name" name="name" autoComplete="name" /><Field key={gym} label="Gym name" name="gym" defaultValue={gym} autoComplete="organization" maxLength={60} /><Field label="Mobile number" name="phone" prefix="+91" type="tel" autoComplete="tel-national" /><Field label="Good time to call" name="time" placeholder="Weekdays after 2 pm" maxLength={200} /><div hidden aria-hidden="true"><input name="website" tabIndex={-1} autoComplete="off" /></div><ErrorText>{error}</ErrorText><button className="s-btn" disabled={pending}>{pending ? "Sending…" : premium ? "Book Premium" : "Request a call"}</button></form>;
+  return <form className="themed d-form" style={themeVars("iron", "#f5b301") as CSSProperties} noValidate onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget), t = (k: string) => String(d.get(k) ?? ""); run(() => askDemo({ name: t("name"), gym: t("gym"), phone: t("phone"), time: t("time"), website: t("website"), needs: t("needs"), want }), () => setSent(`Hi, I'm ${t("name").trim()}${t("gym").trim() && ` from ${t("gym").trim()}`}. I asked for ${ASK[want].asked} on your website. My number is ${t("phone").trim()}.${t("time").trim() && ` Good time to call: ${t("time").trim()}`}`)); }}>
+    <Field label="Your name" name="name" autoComplete="name" /><Field key={gym} label="Gym name" name="gym" defaultValue={gym} autoComplete="organization" maxLength={60} /><Field label="Mobile number" name="phone" prefix="+91" type="tel" autoComplete="tel-national" /><Field label="Good time to call" name="time" placeholder="Weekdays after 2 pm" maxLength={200} />{want === "custom" && <Field label="What should your app do?" name="needs" placeholder="Member login, rewards" maxLength={200} />}<div hidden aria-hidden="true"><input name="website" tabIndex={-1} autoComplete="off" /></div><ErrorText>{error}</ErrorText><button className="s-btn" disabled={pending}>{pending ? "Sending…" : ASK[want].button}</button></form>;
 }
