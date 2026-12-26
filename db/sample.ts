@@ -4,6 +4,7 @@ import { registerGym } from "../lib/accounts";
 import { newCode } from "../lib/codes";
 import { inGym, sql } from "../lib/db";
 import { addDays, monthBefore, today } from "../lib/rules";
+import { addDeskSamples } from "./sample-desk";
 const { DATABASE_URL = "", SAMPLE_EMAIL: email = "", SAMPLE_PASSWORD: password = "" } = process.env;
 if (!["localhost", "127.0.0.1"].includes(new URL(DATABASE_URL).hostname)) throw new Error("The sample gym is only for a local database.");
 if (!email || !password) throw new Error("Set SAMPLE_EMAIL and SAMPLE_PASSWORD in .env first.");
@@ -39,5 +40,6 @@ await inGym(g.gymId, async (tx) => {
     await tx`insert into closings (gym_id, day, opening, cash_in, cash_out, counted, leave, reason) values (${id}, ${d}, ${opening}, ${cash}, 0, ${opening + cash - short}, ${Math.min(2000, opening + cash - short)}, ${short ? "Change given twice" : ""})`; opening = Math.min(2000, opening + cash - short);
   }
 });
+await addDeskSamples(g.gymId);
 console.log(`Sample gym is ready: /g/${g.slug}/app`);
 await sql.end();

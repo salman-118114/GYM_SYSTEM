@@ -4,7 +4,7 @@ import { attempt, gymAction, mustBeAble, type Can, type Here } from "@/lib/sessi
 import * as a from "@/lib/accounts";
 import * as s from "@/lib/store";
 import { Stop } from "@/lib/store";
-import { AUTO, clean, cleanText, today, type AutoKey, type MessageKey, type Settings } from "@/lib/rules";
+import { AUTO, clean, cleanText, personName, today, type AutoKey, type MessageKey, type Settings } from "@/lib/rules";
 import { isColor, isStyle } from "@/lib/theme";
 import { sql } from "@/lib/db";
 import { newToken } from "@/lib/codes";
@@ -12,6 +12,10 @@ import { SITE_URL } from "@/lib/brand";
 import * as staff from "@/lib/staff";
 import * as online from "@/lib/online";
 import { queueReceipt, queueWelcome } from "@/lib/whatsapp";
+import { billByKey, billerOf, sendBill, type SendBill } from "@/lib/bills";
+import * as enq from "@/lib/enquiries";
+import { gstinProblem } from "@/lib/rules";
+import type { Tx } from "@/lib/db";
 import { after } from "next/server";
 
 // Checks who is asking, does the work, then refreshes the gym's screens.
@@ -23,14 +27,29 @@ const act = <T>(slug: string, rights: { write?: boolean; need?: keyof Can }, wor
 const saveSettings = (h: Here, change: Partial<Settings>) => sql`update gyms set settings = ${sql.json({ ...h.settings, ...change } as never)} where id = ${h.gym.id}`;
 
 const pay = { need: "pay" as const };
+// The receipt just made, ready to send, and whether WhatsApp is already sending one by itself.
+export type Saved = { left: number; bill: SendBill | null; auto: boolean };
+async function saved(tx: Tx, h: Here, f: { key: string; memberId: string; mode: string }, amount: number, left: number): Promise<Saved> {
+  const auto = await queueReceipt(tx, h.gym, f.memberId, f.key, amount, f.mode), b = await billByKey(tx, f.key);
+  return { left, bill: b && b.member_id === f.memberId ? sendBill(b, (await s.getMember(tx, f.memberId))!.phone, h.settings, h.gym.name) : null, auto };
+}
 export const addMember = async (slug: string, f: s.NewMember) => act(slug, pay, (h) => { if (f.discount) mustBeAble(h, "discount"); return h.db(async (tx) => {
-  const id = await s.addMember(tx, today(), f);
+  const id = await s.addMember(tx, today(), f, billerOf(h.gym));
   await queueWelcome(tx, h.gym, id); await queueReceipt(tx, h.gym, id, f.key, f.paid, f.mode);
   return id;
 }); });
 export const importMembers = async (slug: string, key: string, rows: s.OldMember[]) => act(slug, pay, (h) => h.db((tx) => s.importMembers(tx, today(), key, rows)));
-export const collectDue = async (slug: string, f: Parameters<typeof s.collectDue>[2]) => act(slug, pay, async (h) => { const left = await h.db(async (tx) => { const d = await s.collectDue(tx, today(), f); await queueReceipt(tx, h.gym, f.memberId, f.key, f.amount, f.mode); return d; }); after(() => online.closeOpen(h.gym, f.memberId)); return left; });
-export const renew = async (slug: string, f: Parameters<typeof s.renew>[2]) => act(slug, pay, async (h) => { if (f.discount) mustBeAble(h, "discount"); const done = await h.db(async (tx) => { const r = await s.renew(tx, today(), f); await queueReceipt(tx, h.gym, f.memberId, f.key, f.paid, f.mode); return r; }); after(() => online.closeOpen(h.gym, f.memberId)); return done; });
+export const collectDue = async (slug: string, f: Parameters<typeof s.collectDue>[2]) => act(slug, pay, async (h) => { const done = await h.db(async (tx) => saved(tx, h, f, f.amount, await s.collectDue(tx, today(), f, billerOf(h.gym)))); after(() => online.closeOpen(h.gym, f.memberId)); return done; });
+export const renew = async (slug: string, f: Parameters<typeof s.renew>[2]) => act(slug, pay, async (h) => { if (f.discount) mustBeAble(h, "discount"); const done = await h.db(async (tx) => saved(tx, h, f, f.paid, (await s.renew(tx, today(), f, billerOf(h.gym))).left)); after(() => online.closeOpen(h.gym, f.memberId)); return done; });
+export const sellTraining = async (slug: string, f: s.Training) => act(slug, pay, async (h) => { if (f.discount) mustBeAble(h, "discount"); const done = await h.db(async (tx) => saved(tx, h, f, f.paid, (await s.sellTraining(tx, today(), h.settings.trainers, f, billerOf(h.gym))).left)); after(() => online.closeOpen(h.gym, f.memberId)); return done; });
+export const freezePlan = async (slug: string, f: Parameters<typeof s.freezePlan>[4]) => act(slug, pay, async (h) => { const ends = await h.db((tx) => s.freezePlan(tx, today(), h.settings.freezeMostDays, h.settings.freezeReasons, f)); after(() => online.closeOpen(h.gym, f.memberId)); return ends; });
+export const endFreeze = async (slug: string, id: string) => act(slug, pay, (h) => h.db(async (tx) => { await s.endFreeze(tx, today(), id); return (await s.getMember(tx, id))!.ends; }));
+
+/* Enquiries. Anyone who can use the app can save one. */
+export const saveEnquiry = async (slug: string, f: Parameters<typeof enq.saveEnquiry>[2]) => act(slug, {}, (h) => h.db((tx) => enq.saveEnquiry(tx, today(), f)));
+export const followLater = async (slug: string, id: string, f: { followOn: string; note: string }) => act(slug, {}, (h) => h.db((tx) => enq.followLater(tx, today(), id, f)));
+export const closeEnquiry = async (slug: string, id: string, reason: string) => act(slug, {}, (h) => h.db((tx) => enq.closeEnquiry(tx, today(), id, reason)));
+export const reopenEnquiry = async (slug: string, id: string) => act(slug, {}, (h) => h.db((tx) => enq.reopenEnquiry(tx, today(), id)));
 export const editMember = async (slug: string, id: string, name: string, phone: string) => act(slug, {}, (h) => h.db((tx) => s.editMember(tx, id, name, phone)));
 export const replaceCode = async (slug: string, id: string) => act(slug, {}, (h) => h.db((tx) => s.replaceCode(tx, id)));
 export const markReminded = async (slug: string, id: string, list: string) => act(slug, {}, (h) => h.db((tx) => s.markReminded(tx, today(), id, list)));
@@ -64,14 +83,30 @@ export const saveLook = async (slug: string, f: { style: string; color: string; 
   await sql`update gyms set style = ${f.style}, color = ${f.color} where id = ${h.gym.id}`;
 });
 export const savePlans = async (slug: string, rows: Parameters<typeof s.savePlans>[1]) => act(slug, owner, async (h) => { await h.db((tx) => s.savePlans(tx, rows)); await saveSettings(h, { plansChecked: true }); });
+export const saveTraining = async (slug: string, f: { packages: Parameters<typeof s.savePlans>[1]; trainers: string[] }) => act(slug, owner, async (h) => {
+  const trainers = [...new Set((Array.isArray(f.trainers) ? f.trainers : []).map((x) => personName(x)).filter((x) => x.length > 1))];
+  if (trainers.length > 30 || trainers.some((x) => x.length > 40)) throw new Stop("Add up to 30 trainers, with short names.");
+  if (f.packages?.length && !trainers.length) throw new Stop("Add at least one trainer.");
+  await h.db((tx) => s.savePlans(tx, f.packages, "training")); await saveSettings(h, { trainers });
+});
+export const saveBilling = async (slug: string, f: Settings["bill"]) => act(slug, owner, async (h) => {
+  const bill = { gstin: clean(f.gstin, 20).replace(/\s/g, "").toUpperCase(), legalName: clean(f.legalName, 100), address: clean(f.address, 200) };
+  if (bill.gstin) {
+    if (gstinProblem(bill.gstin)) throw new Stop(gstinProblem(bill.gstin));
+    if (bill.legalName.length < 3) throw new Stop("Enter the name on your GST certificate.");
+    if (bill.address.length < 10) throw new Stop("Enter the full address on your GST certificate.");
+  }
+  await saveSettings(h, { bill });
+});
 const list = (items: unknown, what: string) => {
   const l = [...new Set((Array.isArray(items) ? items : []).map((x) => clean(x, 40)).filter((x) => x.length > 1 && x.toLowerCase() !== "other"))];
   if (!l.length || l.length > 12) throw new Stop(`Keep between 1 and 12 ${what}.`);
   return l;
 };
 const within = (n: unknown, from: number, to: number, what: string) => { if (!Number.isInteger(n) || (n as number) < from || (n as number) > to) throw new Stop(`${what}: enter a number from ${from} to ${to}.`); return n as number; };
-export const saveRules = async (slug: string, f: Pick<Settings, "absentAfterDays" | "graceDays" | "repeatScanHours" | "discountReasons" | "expenseTypes">) => act(slug, owner, (h) => saveSettings(h, {
+export const saveRules = async (slug: string, f: Pick<Settings, "absentAfterDays" | "graceDays" | "repeatScanHours" | "discountReasons" | "expenseTypes" | "freezeMostDays" | "freezeReasons">) => act(slug, owner, (h) => saveSettings(h, {
   absentAfterDays: within(f.absentAfterDays, 2, 60, "Absent after"), graceDays: within(f.graceDays, 0, 30, "Extra days"), repeatScanHours: within(f.repeatScanHours, 0, 12, "Second scan"),
+  freezeMostDays: within(f.freezeMostDays, 0, 180, "Freeze days"), freezeReasons: list(f.freezeReasons, "freeze reasons"),
   discountReasons: list(f.discountReasons, "discount reasons"), expenseTypes: list(f.expenseTypes, "expense types")
 }));
 export const saveMessages = async (slug: string, f: Record<MessageKey, string>) => act(slug, owner, (h) => {
@@ -80,6 +115,7 @@ export const saveMessages = async (slug: string, f: Record<MessageKey, string>) 
     const text = cleanText(f[k], 600);
     if (text.length < 5) throw new Stop("A message can't be empty.");
     if ((k === "joined" || k === "resend") && !text.includes("{link}")) throw new Stop("Keep {link} in the welcome and QR messages. Without it the member won't get their QR.");
+    if (k === "receipt" && !text.includes("{link}")) throw new Stop("Keep {link} in the receipt message. It opens the receipt.");
     messages[k] = text;
   }
   return saveSettings(h, { messages });

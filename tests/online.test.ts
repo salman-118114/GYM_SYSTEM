@@ -6,6 +6,7 @@ import { sql } from "../lib/db";
 import * as s from "../lib/store";
 import * as a from "../lib/accounts";
 import * as o from "../lib/online";
+import * as b from "../lib/bills";
 import { addDays, profitOf, today } from "../lib/rules";
 after(finish);
 const day = today(), gymOf = async (id: string) => (await sql<a.Gym[]>`select * from gyms where id = ${id}`)[0];
@@ -33,6 +34,14 @@ test("renewing online adds the days, at today's price", async () => {
   const g = await ready(1500); await sql`update memberships set ends = ${addDays(day, 3)} where member_id = ${g.id}`;
   await assert.rejects(o.startPay(g.gym, g.id, { kind: "renew", planId: "nope" }), /just changed/); await o.startPay(g.gym, g.id, { kind: "renew", planId: g.quarterly.id }); payNow((await g.last()).link_id!);
   await o.checkPayments(g.gymId); const m = await g.me(); assert.equal(m.ends, addDays(day, 93)); assert.equal(m.due, 0); assert.equal(m.plan_name, "Quarterly");
+});
+test("online payments give one receipt, or a tax bill when a GST gym renews", async () => {
+  const bills = (g: Awaited<ReturnType<typeof ready>>) => g.db((tx) => b.memberBills(tx, g.id));
+  const g = await ready(); await o.startPay(g.gym, g.id, { kind: "due" }); payNow((await g.last()).link_id!); await Promise.all([1, 2, 3].map(() => o.checkPay(g.gym, g.id)));
+  let all = await bills(g); assert.equal(all.length, 1, "checked three times, one receipt"); assert.deepEqual([all[0].kind, all[0].paid, all[0].mode, all[0].balance], ["receipt", 1000, "Online", 0]); assert.equal((await g.history()).paid[0].bill_id, all[0].id);
+  await sql`update gyms set settings = settings || ${sql.json({ bill: { gstin: "27AAPFU0939F1ZV", legalName: "QA Fitness", address: "" } })} where id = ${g.gymId}`; await sql`update memberships set ends = ${addDays(day, 2)} where member_id = ${g.id}`;
+  await o.startPay(await gymOf(g.gymId), g.id, { kind: "renew", planId: g.monthly.id }); payNow((await g.last()).link_id!); await o.checkPayments(g.gymId);
+  all = await bills(g); assert.equal(all.length, 2); const i = all.find((x) => x.kind === "invoice")!; assert.deepEqual([i.total, i.paid, i.mode, i.cgst, i.sgst], [1500, 1500, "Online", 3571, 3571]);
 });
 test("paying at the desk and online at the same time never loses money", async () => {
   const g = await ready(); await o.startPay(g.gym, g.id, { kind: "due" }); const l = await g.last(); payNow(l.link_id!);

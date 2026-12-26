@@ -4,9 +4,10 @@ import { inGym, sql, type Tx } from "./db";
 import { SITE_URL } from "./brand";
 import { type Gym } from "./accounts";
 import { canRenew, dayOf, extras, renewedUntil, rupees, today } from "./rules";
-import { getMember, getPlans, isId, lockMember, Stop } from "./store";
+import { getMember, getPlans, isId, lockMember, soldAs, Stop } from "./store";
 import { seal, unseal } from "./secret";
 import { queueReceipt } from "./whatsapp";
+import { billDue, billSale, billerOf } from "./bills";
 
 const api = () => (process.env.RAZORPAY_API || "https://api.razorpay.com/v1").replace(/\/$/, "");
 class RzError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -75,15 +76,18 @@ async function savePaid(tx: Tx, g: Gym, l: PayLink, paymentId: string, now: Date
   // The first one here saves the money. Anyone else asking at the same moment finds it done.
   const problem = again ? `${rupees(l.amount)} was paid online after this member had already renewed. The days were added on top. If it was a mistake, refund it in Razorpay.` : extra ? `${rupees(l.amount)} was paid online, but only ${rupees(m.due)} was pending. Refund ${rupees(extra)} in Razorpay.` : null;
   if (!(await tx`update pay_links set status = 'paid', payment_id = ${paymentId}, paid_at = ${now}, problem = ${problem} where id = ${l.id} and status <> 'paid' returning id`).length) return;
-  const pay = (membership: string, amount: number) => tx`insert into payments (gym_id, member_id, membership_id, amount, mode, paid_on, online_id) values (${g.id}, ${m.id}, ${membership}, ${amount}, 'Online', ${day}, ${paymentId})`;
+  const pay = (membership: string, amount: number, bill: string | null) => tx`insert into payments (gym_id, member_id, membership_id, amount, mode, paid_on, online_id, bill_id) values (${g.id}, ${m.id}, ${membership}, ${amount}, 'Online', ${day}, ${paymentId}, ${bill})`;
   if (l.kind === "renew") {
-    const [ms] = await tx`insert into memberships (gym_id, member_id, plan_id, plan_name, kind, sold_on, ends, full_price, price) values (${g.id}, ${m.id}, ${l.plan_id}, ${l.plan_name}, 'renewal', ${day}, ${renewedUntil(m, day, l.plan_days!)}, ${l.amount}, ${l.amount}) returning id`;
-    await pay(ms.id, l.amount);
+    const until = renewedUntil(m, day, l.plan_days!), bill = await billSale(tx, billerOf(g), { key: null, day, member: m, what: soldAs(l.plan_name!, until), full: l.amount, price: l.amount, paid: l.amount, mode: "Online" });
+    const [ms] = await tx`insert into memberships (gym_id, member_id, plan_id, plan_name, kind, sold_on, ends, full_price, price, bill_id) values (${g.id}, ${m.id}, ${l.plan_id}, ${l.plan_name}, 'renewal', ${day}, ${until}, ${l.amount}, ${l.amount}, ${bill}) returning id`;
+    await pay(ms.id, l.amount, bill);
   } else {
-    const open = await tx<{ id: string; owed: number }[]>`select ms.id, (ms.price - coalesce((select sum(p.amount) from payments p where p.membership_id = ms.id), 0))::int as owed from memberships ms where ms.member_id = ${m.id} order by ms.sold_on, ms.created_at`;
+    const open = await tx<{ id: string; plan_name: string; owed: number }[]>`select ms.id, ms.plan_name, (ms.price - coalesce((select sum(p.amount) from payments p where p.membership_id = ms.id), 0))::int as owed from memberships ms where ms.member_id = ${m.id} order by ms.sold_on, ms.created_at`;
     let left = l.amount;
     // Oldest first. Money that wasn't owed is still money received, so it is kept with the newest plan.
-    for (const [i, o] of open.entries()) { const part = i === open.length - 1 ? left : Math.min(left, Math.max(o.owed, 0)); if (part) await pay(o.id, part); left -= part; }
+    const parts = open.map((o, i) => { const part = i === open.length - 1 ? left : Math.min(left, Math.max(o.owed, 0)); left -= part; return { ...o, part }; }).filter((o) => o.part);
+    const bill = await billDue(tx, billerOf(g), { key: null, day, member: m, lines: parts.map((o) => ({ what: `Balance on ${o.plan_name}`, amount: o.part })), paid: l.amount, mode: "Online", balance: Math.max(0, m.due - l.amount) });
+    for (const o of parts) await pay(o.id, o.part, bill);
   }
   await tx`delete from reminders where member_id = ${m.id}`;
   await queueReceipt(tx, g, m.id, paymentId, l.amount, "Online", now);

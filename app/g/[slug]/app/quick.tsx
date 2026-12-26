@@ -10,9 +10,9 @@ import type { Plan } from "@/lib/store";
 import { deskCheckIn, quickList } from "./actions";
 import { PaySheet, type PayFor } from "./pay";
 type Data = { day: string; members: Member[]; plans: Plan[]; reasons: string[] | null; canPay: boolean; grace: number };
-const JOBS: [string, string, IconName][] = [["/members/new", "Add a member", "plus"], ["/checkin", "Check someone in", "scan"], ["/dues", "Collect dues", "rupee"], ["/expenses", "Add an expense", "receipt"], ["/cash", "Close the cash", "cash"]];
+const JOBS: [string, string, IconName][] = [["/members/new", "Add a member", "plus"], ["/checkin", "Check someone in", "scan"], ["/enquiries?new=1", "Save an enquiry", "phone"], ["/dues", "Collect dues", "rupee"], ["/expenses", "Add an expense", "receipt"], ["/cash", "Close the cash", "cash"]];
 
-export const checkedIn = (name: string, r: { outcome: string; lastAt?: Date | string }, why: string) => ({ good: `${firstName(name)} is checked in`, warn: `${firstName(name)} is checked in. ${why}.`, repeat: `Already checked in at ${r.lastAt ? clock(r.lastAt) : "today"}`, bad: `${firstName(name)} is not checked in. This plan has ended.` })[r.outcome] ?? "This member can't be found.";
+export const checkedIn = (name: string, r: { outcome: string; lastAt?: Date | string; unfroze?: boolean }, why: string) => ({ good: `${firstName(name)} is checked in${r.unfroze ? ", and the freeze has ended" : ""}`, warn: `${firstName(name)} is checked in${r.unfroze ? ", and the freeze has ended" : `. ${why}`}.`, repeat: `Already checked in at ${r.lastAt ? clock(r.lastAt) : "today"}`, bad: `${firstName(name)} is not checked in. This plan has ended.` })[r.outcome] ?? "This member can't be found.";
 
 // One place for the everyday jobs: type a name, then check in, collect or renew without leaving the screen.
 export function Quick({ base, slug, canWrite, canPay }: { base: string; slug: string; canWrite: boolean; canPay: boolean }) {
@@ -31,7 +31,7 @@ export function Quick({ base, slug, canWrite, canPay }: { base: string; slug: st
     <label className="search"><Icon name="search" /><span className="sr">Name or mobile number</span><input type="search" autoComplete="off" data-first placeholder="Name or mobile number" value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }}
       onKeyDown={(e) => { const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (step && found.length) { e.preventDefault(); setAt((at + step + found.length) % found.length); } else if (e.key === "Enter" && found[at]) { e.preventDefault(); go(found[at]); } }} /></label>
     <ErrorText>{load.error || act.error}</ErrorText>
-    {!q.trim() ? <ul className="jobs">{JOBS.filter(([url]) => canWrite && (canPay || url === "/checkin")).map(([url, name, icon]) => <li key={url}><Link href={base + url} onClick={() => setOpen(false)}><i className="badge"><Icon name={icon} /></i>{name}</Link></li>)}</ul>
+    {!q.trim() ? <ul className="jobs">{JOBS.filter(([url]) => canWrite && (canPay || url === "/checkin" || url.startsWith("/enquiries"))).map(([url, name, icon]) => <li key={url}><Link href={base + url} onClick={() => setOpen(false)}><i className="badge"><Icon name={icon} /></i>{name}</Link></li>)}</ul>
       : <ul className="hits">{found.map((m, i) => { const st = statusOf(m, data!.day, data!.grace); return <li key={m.id} className={i === at ? "on" : ""}>
         <button type="button" className="hit" aria-expanded={i === at} onClick={() => (i === at ? go(m) : setAt(i))}><Ring text={initials(m.name)} left={planLeft(m, data!.day, data!.plans)} tone={st.kind} /><span className="who"><strong>{m.name}</strong><span>{m.plan_name}</span></span><span className={`state ${st.kind} num`}>{st.text}</span></button>
         <div className="hit-acts"><div>{canWrite && <button className="btn main" disabled={act.pending} onClick={() => act.run(() => deskCheckIn(slug, m.id), (r) => { setOpen(false); toast(checkedIn(m.name, r, st.text)); })}>Check in</button>}

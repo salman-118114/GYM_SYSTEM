@@ -1,6 +1,6 @@
 // Small rules shared by the server and the screens. Nothing here touches the database.
 export const rupees = (n: number) => (n < 0 ? "−" : "") + "₹" + Math.abs(n).toLocaleString("en-IN");
-export const plural = (n: number, word: string) => `${n.toLocaleString("en-IN")} ${word}${n === 1 ? "" : "s"}`;
+export const plural = (n: number, word: string, many = word + "s") => `${n.toLocaleString("en-IN")} ${n === 1 ? word : many}`;
 export const initials = (name: string) => {
   const parts = name.trim().split(/\s+/);
   return ([...parts[0]][0] + (parts.length > 1 ? [...parts.at(-1)!][0] : "")).toUpperCase();
@@ -44,14 +44,32 @@ export const waLink = (phone: string, text: string) => `https://wa.me/${phone ? 
 export const MODES = ["UPI", "Cash", "Card"] as const;
 export type Mode = (typeof MODES)[number];
 export const EXPENSE_MODES = [...MODES, "Bank"] as const;
+export const SOURCES = ["Walk-in", "Phone call", "Instagram", "Google", "A member", "Other"] as const;
+export const LOST = ["Too costly", "Too far", "Joined another gym", "Not interested now", "Doesn't answer"] as const;
+
+/* GST. Gym memberships are charged at 5%, half to the centre and half to the state, and prices already include it. */
+export const GST_RATE = 5, GST_SAC = "999723";
+// Half of the tax inside a price, in paise. Both halves are always equal, so the bill adds up to the paisa.
+export const gstIn = (total: number) => Math.round((total * 100 * GST_RATE) / 2 / (100 + GST_RATE));
+// India's financial year, April to March: "26-27".
+export const yearOf = (day: string) => { const y = Number(day.slice(2, 4)) - (day.slice(5, 7) < "04" ? 1 : 0); return `${String(y).padStart(2, "0")}-${String((y + 1) % 100).padStart(2, "0")}`; };
+// The last letter of a GST number is worked out from the others, so a typing mistake is caught here.
+export function gstinProblem(gstin: string) {
+  const wrong = "Check the GST number. It has 15 letters and numbers, such as 36ABCDE1234F1Z5.";
+  if (!/^(0[1-9]|[12]\d|3[0-8]|97)[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) return wrong;
+  const L = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", sum = [...gstin.slice(0, 14)].reduce((t, c, i) => { const v = L.indexOf(c) * (i % 2 ? 2 : 1); return t + Math.floor(v / 36) + (v % 36); }, 0);
+  return L[(36 - (sum % 36)) % 36] === gstin[14] ? "" : wrong;
+}
 
 /* What each gym can change */
 export type ListKey = "due" | "expiring" | "ended" | "absent";
-export type MessageKey = ListKey | "joined" | "resend";
+export type MessageKey = ListKey | "joined" | "resend" | "receipt" | "enquiry" | "training";
 export type Settings = {
   absentAfterDays: number; graceDays: number; repeatScanHours: number;
   discountReasons: string[]; expenseTypes: string[];
   messages: Record<MessageKey, string>;
+  freezeMostDays: number; freezeReasons: string[]; trainers: string[];
+  bill: { gstin: string; legalName: string; address: string };
   plansChecked: boolean; gateOpened: boolean; checklistHidden: boolean;
   auto: Record<AutoKey | "agreed", boolean>;
 };
@@ -64,18 +82,23 @@ export const START_SETTINGS: Settings = {
   absentAfterDays: 7, graceDays: 0, repeatScanHours: 2,
   discountReasons: ["Student", "Friend or family", "Festival offer", "Couple or group"],
   expenseTypes: ["Salaries", "Rent", "Electricity", "Repairs", "Supplies"],
+  freezeMostDays: 30, freezeReasons: ["Travelling", "Injury or illness", "Exams or work"], trainers: [],
+  bill: { gstin: "", legalName: "", address: "" },
   messages: {
     joined: "Hi {first}, welcome to {gym}! Your {plan} plan is valid until {date}. Show this QR at the gate to check in: {link}",
     resend: "Hi {first}, here is your check-in QR for {gym}. Open this link and show it at the gate: {link}",
     due: "Hi {first}, ₹{amount} is pending on your {plan} plan at {gym}. You can pay by UPI or at the desk. Thanks!",
     expiring: "Hi {first}, your {plan} plan at {gym} ends {when}. Renew for ₹{amount} and keep your streak going.",
     absent: "Hi {first}, we haven't seen you at {gym} for {days} days. Everything okay? Tell us when you're coming and we'll plan a session.",
-    ended: "Hi {first}, your {plan} plan at {gym} ended on {date}. Come back any time: it is ₹{amount} to start again."
+    ended: "Hi {first}, your {plan} plan at {gym} ended on {date}. Come back any time: it is ₹{amount} to start again.",
+    receipt: "Hi {first}, {gym} has received your payment of ₹{amount}. Here is your receipt: {link}",
+    enquiry: "Hi {first}, thanks for asking about {gym}. Would you like to come in for a look around? Tell me a good time.",
+    training: "Hi {first}, the last day of your personal training with {trainer} at {gym} is {date}. Shall we book the next month?"
   },
   plansChecked: false, gateOpened: false, checklistHidden: false,
   auto: { joined: false, receipt: false, due: false, expiring: false, absent: false, agreed: false }
 };
-export const fullSettings = (saved: Partial<Settings> | null | undefined): Settings => ({ ...START_SETTINGS, ...saved, messages: { ...START_SETTINGS.messages, ...saved?.messages }, auto: { ...START_SETTINGS.auto, ...saved?.auto } });
+export const fullSettings = (saved: Partial<Settings> | null | undefined): Settings => ({ ...START_SETTINGS, ...saved, messages: { ...START_SETTINGS.messages, ...saved?.messages }, bill: { ...START_SETTINGS.bill, ...saved?.bill }, auto: { ...START_SETTINGS.auto, ...saved?.auto } });
 export const START_PLANS = [
   { name: "Monthly", days: 30, price: 1500 }, { name: "Quarterly", days: 90, price: 4000 },
   { name: "Half-yearly", days: 180, price: 7000 }, { name: "Yearly", days: 365, price: 12000 }
@@ -104,9 +127,18 @@ export function byPlan(plans: { id: string; name: string }[], active: { plan_id:
 export type Member = {
   id: string; name: string; phone: string; code: string; joined_on: string;
   plan_id: string; plan_name: string; ends: string; due: number; due_since: string | null; seen_on: string | null; whatsapp_off: boolean;
+  freeze_from: string | null; freeze_to: string | null; // the newest freeze, even when it is over
+  pt_plan_id: string | null; pt_plan: string | null; pt_trainer: string | null; pt_ends: string | null; // the newest personal training
 };
+export type Frozen = Partial<Pick<Member, "freeze_from" | "freeze_to">>;
+// Frozen from the first day up to the day before they are back.
+export const isFrozen = (m: Frozen, day: string) => Boolean(m.freeze_from && m.freeze_to && m.freeze_from <= day && day < m.freeze_to);
+export const freezeAhead = (m: Frozen, day: string) => Boolean(m.freeze_from && m.freeze_to && day < m.freeze_from && m.freeze_from < m.freeze_to);
+// Days of the plan still to use. They stand still while a plan is frozen.
+export const daysLeft = (m: Pick<Member, "ends"> & Frozen, day: string) => daysBetween(isFrozen(m, day) ? m.freeze_to! : day, m.ends);
 export type Tone = "good" | "warn" | "bad";
-export function statusOf(m: Pick<Member, "ends" | "due">, day: string, graceDays: number): { kind: Tone; text: string } {
+export function statusOf(m: Pick<Member, "ends" | "due"> & Frozen, day: string, graceDays: number): { kind: Tone; text: string } {
+  if (isFrozen(m, day)) return { kind: "warn", text: `Frozen until ${shortDate(m.freeze_to!)}` };
   const left = daysBetween(day, m.ends);
   if (left < -graceDays) return { kind: "bad", text: `Expired ${plural(-left, "day")} ago` };
   if (m.due) return { kind: "warn", text: `${rupees(m.due)} due` };
@@ -115,27 +147,27 @@ export function statusOf(m: Pick<Member, "ends" | "due">, day: string, graceDays
   return { kind: "good", text: "Active" };
 }
 // How much of the plan is left, from 0 to 1, for the ring around a member.
-export const planLeft = (m: Pick<Member, "ends" | "plan_id">, day: string, plans: { id: string; days: number }[]) => { const left = daysBetween(day, m.ends); return left < 0 ? 0 : Math.min(1, (left + 1) / (plans.find((p) => p.id === m.plan_id)?.days ?? 30)); };
+export const planLeft = (m: Pick<Member, "ends" | "plan_id"> & Frozen, day: string, plans: { id: string; days: number }[]) => { const left = daysLeft(m, day); return left < 0 ? 0 : Math.min(1, (left + 1) / (plans.find((p) => p.id === m.plan_id)?.days ?? 30)); };
 // Matches the start of any part of a name, or part of a mobile number.
 export function finds(typed: string) {
   const t = typed.trim().toLowerCase(), digits = t.replace(/\D/g, "");
   return (m: { name: string; phone: string }) => !t || m.name.toLowerCase().split(" ").some((_, i, all) => all.slice(i).join(" ").startsWith(t)) || (digits.length > 2 && m.phone.includes(digits));
 }
-// Plans can be renewed in their last 7 days, or any time after they end.
-export const canRenew = (m: Pick<Member, "ends">, day: string) => daysBetween(day, m.ends) <= 7;
+// Plans can be renewed in their last 7 days, or any time after they end. A frozen plan has to be running again first.
+export const canRenew = (m: Pick<Member, "ends"> & Frozen, day: string) => !isFrozen(m, day) && daysBetween(day, m.ends) <= 7;
 // Renewing early adds to the days left. After a plan has ended, the new one starts today.
 export const renewedUntil = (m: Pick<Member, "ends">, day: string, planDays: number) => addDays(m.ends > day ? m.ends : day, planDays);
 
 export type FollowRow = { member: Member; days: number };
 export function followLists(members: Member[], day: string, absentAfter: number): Record<ListKey, FollowRow[]> {
   const left = (m: Member) => daysBetween(day, m.ends);
-  // Someone who has never checked in counts from the day they joined.
-  const away = (m: Member) => daysBetween(m.seen_on ?? m.joined_on, day);
+  // Someone who has never checked in counts from the day they joined, and someone back from a freeze from the day it ended.
+  const away = (m: Member) => Math.min(daysBetween(m.seen_on ?? m.joined_on, day), m.freeze_to && m.freeze_to <= day ? daysBetween(m.freeze_to, day) : Infinity);
   return {
     due: members.filter((m) => m.due > 0).map((m) => ({ member: m, days: daysBetween(m.due_since ?? day, day) })).sort((a, b) => b.days - a.days),
-    expiring: members.filter((m) => left(m) >= 0 && left(m) <= 7).map((m) => ({ member: m, days: left(m) })).sort((a, b) => a.days - b.days),
+    expiring: members.filter((m) => !isFrozen(m, day) && left(m) >= 0 && left(m) <= 7).map((m) => ({ member: m, days: left(m) })).sort((a, b) => a.days - b.days),
     ended: members.filter((m) => left(m) < 0).map((m) => ({ member: m, days: -left(m) })).sort((a, b) => a.days - b.days),
-    absent: members.filter((m) => left(m) >= 0 && away(m) >= absentAfter).map((m) => ({ member: m, days: away(m) })).sort((a, b) => b.days - a.days)
+    absent: members.filter((m) => !isFrozen(m, day) && left(m) >= 0 && away(m) >= absentAfter).map((m) => ({ member: m, days: away(m) })).sort((a, b) => b.days - a.days)
   };
 }
 

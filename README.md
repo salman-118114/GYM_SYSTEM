@@ -21,9 +21,11 @@ Needs Node 22 or newer, and Docker.
 | Website | `app/(site)` |
 | Registration | `app/register` |
 | The gym's app | `app/g/[slug]/app` |
-| Gate, member pass | `app/gate`, `app/p` |
+| Gate, member pass, receipts | `app/gate`, `app/p`, `app/r` |
 | Admin panel | `app/admin` |
 | Money, members and check-in rules | `lib/store.ts`, `lib/rules.ts` |
+| Receipts and GST bills | `lib/bills.ts` |
+| Enquiries | `lib/enquiries.ts` |
 | Accounts, trials and plans | `lib/accounts.ts` |
 | Database | `db` (add a new numbered `.sql` file for each change; never edit an old one) |
 

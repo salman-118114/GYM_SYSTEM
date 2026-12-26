@@ -105,7 +105,7 @@ test("check-in results", async () => {
   assert.deepEqual(s.scannedTwice(await g.db((tx) => s.getVisits(tx, "2027-01-10"))), [], "an ended plan is not a second scan");
 });
 test("lists and status", () => {
-  const m = (ends: string, due = 0, seen_on: string | null = DAY) => ({ id: ends, name: "A", phone: "", code: "", joined_on: "2026-11-01", plan_id: "", plan_name: "", ends, due, due_since: due ? "2026-12-01" : null, seen_on, whatsapp_off: false });
+  const m = (ends: string, due = 0, seen_on: string | null = DAY) => ({ id: ends, name: "A", phone: "", code: "", joined_on: "2026-11-01", plan_id: "", plan_name: "", ends, due, due_since: due ? "2026-12-01" : null, seen_on, whatsapp_off: false, freeze_from: null, freeze_to: null, pt_plan_id: null, pt_plan: null, pt_trainer: null, pt_ends: null });
   const l = followLists([m("2026-12-10"), m("2026-12-17"), m("2026-12-18"), m("2026-12-09"), m("2027-06-01", 100, "2026-12-03"), m("2027-07-01", 0, null)], DAY, 7);
   assert.deepEqual([l.expiring.length, l.ended.length, l.due[0].days, l.absent.length], [2, 1, 9, 2]);
   assert.equal(statusOf(m("2026-12-08"), DAY, 3).kind, "warn");

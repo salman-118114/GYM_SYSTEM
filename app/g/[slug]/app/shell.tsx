@@ -9,10 +9,11 @@ import type { Can } from "@/lib/session";
 import { bookDemo, clearPayProblem, clearScans } from "./actions";
 
 type Item = [string, string, IconName, keyof Can];
-const DAILY: [string, string, IconName][] = [["", "Today", "home"], ["/members", "Members", "people"], ["/checkin", "Check in", "scan"], ["/dues", "Dues", "rupee"]];
+const DAILY: [string, string, IconName][] = [["", "Today", "home"], ["/members", "Members", "people"], ["/checkin", "Check in", "scan"], ["/dues", "Dues", "rupee"], ["/enquiries", "Enquiries", "phone"]];
+const TRAINING: [string, string, IconName] = ["/training", "Personal training", "weight"];
 const MONEY: Item[] = [["/cash", "Cash closing", "cash", "pay"], ["/expenses", "Expenses", "receipt", "pay"], ["/reports", "Reports", "chart", "reports"], ["/settings", "Settings", "sliders", "owner"]];
 const DOCK: [string, string, IconName][] = [["", "Today", "home"], ["/members", "Members", "people"], ["/dues", "Dues", "rupee"], ["/more", "More", "menu"]];
-const UNDER_MORE = ["/checkin", "/cash", "/expenses", "/reports", "/settings"];
+const UNDER_MORE = ["/checkin", "/enquiries", "/training", "/cash", "/expenses", "/reports", "/settings"];
 export const openQuick = () => window.dispatchEvent(new Event("quick"));
 const isOn = (at: string, url: string) => url === "" ? at === "" : at.startsWith(url) || (url === "/more" && UNDER_MORE.some((u) => at.startsWith(u)));
 // The highlight moves as soon as someone taps, then the page follows. A slow connection gets a moving line.
@@ -26,11 +27,11 @@ function Busy() { return useLinkStatus().pending ? <i className="busy" aria-hidd
 const links = (items: (Item | [string, string, IconName])[], base: string, at: string, go: (url: string) => void) => items.map(([url, name, icon]) => <Link key={url} href={base + url} onNavigate={() => go(url)} aria-current={isOn(at, url) ? "page" : undefined}><Icon name={icon} /><span>{name}</span><Busy /></Link>);
 
 // On a computer everything sits one click away at the side.
-export function Side({ base, can, gym, foot }: { base: string; can: Can; gym: ReactNode; foot: ReactNode }) {
+export function Side({ base, can, training, gym, foot }: { base: string; can: Can; training: boolean; gym: ReactNode; foot: ReactNode }) {
   const [at, go] = useAt(base), box = useGlide<HTMLElement>(at + can.owner);
   return <aside className="side"><Link className="side-gym" href={base}>{gym}</Link>
     <button className="find-btn" onClick={openQuick}><Icon name="search" /><span>Find anyone</span><kbd>Ctrl K</kbd></button>
-    <nav aria-label="Main" ref={box}>{links(DAILY, base, at, go)}{(can.pay || can.reports) && <hr />}{links(MONEY.filter((i) => can[i[3]]), base, at, go)}</nav>
+    <nav aria-label="Main" ref={box}>{links(training ? [...DAILY, TRAINING] : DAILY, base, at, go)}{(can.pay || can.reports) && <hr />}{links(MONEY.filter((i) => can[i[3]]), base, at, go)}</nav>
     <div className="side-end">{foot}</div></aside>;
 }
 // On a phone the middle button does the everyday jobs from any screen.

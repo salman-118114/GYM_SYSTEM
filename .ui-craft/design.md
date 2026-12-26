@@ -20,4 +20,8 @@
 - Cash closing asks for the count before showing the expected amount.
 - Front desk mode hides profit, reports and settings behind the owner PIN, checked on the server. Staff logins are Premium only, and only the owner clears a scan alert.
 - After the trial everything is view only, and downloads still work.
+- Freezing (27 Dec 2026): days away are added to the end date, up to a limit the owner sets. A frozen member who scans is let in and the freeze ends by itself, so staff have nothing to undo.
+- Personal training stays hidden until the owner adds a trainer. It has its own end date and never opens the gate.
+- After a payment the same sheet offers the receipt: send, open or skip. A gym with a GST number gives a tax bill for each sale and a plain receipt for a balance. Receipts are dark ink on white in every style.
+- Enquiries close by themselves when someone joins with the same number.
 - `.text` is the text field style. Don't use it for messages.

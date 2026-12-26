@@ -3,7 +3,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { inGym, sql, type Tx } from "./db";
 import { SITE_URL } from "./brand";
-import { AUTO, addDays, cleanPhone, dayOf, extras, firstName, followLists, fullSettings, hourNow, longDate, type AutoKey, type Member } from "./rules";
+import { AUTO, addDays, cleanPhone, dayOf, extras, firstName, followLists, fullSettings, hourNow, isFrozen, longDate, type AutoKey, type Member } from "./rules";
 import { getMember, getMembers, getReminded, isId, markReminded, Stop } from "./store";
 import { seal, unseal } from "./secret";
 import type { Gym } from "./accounts";
@@ -99,9 +99,10 @@ export async function queueWelcome(tx: Tx, g: For, memberId: string, now = new D
   const m = sends(g, "joined") && (await getMember(tx, memberId));
   if (m) await add(tx, g, "joined", m, m.id, [firstName(m.name), g.name, m.plan_name, longDate(m.ends)], daytime(now));
 }
+// True when the receipt will go out by itself, so nobody has to send it.
 export async function queueReceipt(tx: Tx, g: For, memberId: string, ref: string, amount: number, mode: string, now = new Date()) {
   const m = amount > 0 && sends(g, "receipt") && (await getMember(tx, memberId));
-  if (m) await add(tx, g, "receipt", m, ref, [firstName(m.name), g.name, amount.toLocaleString("en-IN"), mode === "Online" ? "online payment" : mode, m.plan_name, longDate(m.ends)], daytime(now));
+  return m ? add(tx, g, "receipt", m, ref, [firstName(m.name), g.name, amount.toLocaleString("en-IN"), mode === "Online" ? "online payment" : mode, m.plan_name, longDate(m.ends)], daytime(now)) : false;
 }
 // Reminders go out between 10 am and 7 pm. Each has a short window, so switching them on doesn't message everyone with an old balance.
 export async function queueReminders(g: For, now = new Date()) {
@@ -142,7 +143,8 @@ async function stillRight(g: Gym, m: Waiting, now: Date) {
   const who = await inGym(g.id, (tx) => getMember(tx, m.member_id));
   if (!who || who.whatsapp_off) return "They asked for no messages.";
   if (m.kind === "due" && !who.due) return "They had already paid.";
-  if (m.kind === "expiring" && m.ref !== `${who.id}:${who.ends}`) return "They had already renewed.";
+  if (m.kind === "expiring" && m.ref !== `${who.id}:${who.ends}`) return "Their end date has changed.";
+  if ((m.kind === "expiring" || m.kind === "absent") && isFrozen(who, dayOf(now))) return "Their plan is frozen.";
   if (m.kind === "absent" && m.ref !== `${who.id}:${who.seen_on ?? who.joined_on}`) return "They had already come in.";
   return "";
 }

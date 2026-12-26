@@ -1,5 +1,7 @@
 import { currentSession, gymPage } from "@/lib/session";
 import * as s from "@/lib/store";
+import { allEnquiries } from "@/lib/enquiries";
+import { billNo, taxBills } from "@/lib/bills";
 import { csv, daysBetween, monthAfter, monthName, profitOf, today } from "@/lib/rules";
 // Owner only. Works after the trial too, because the records belong to the gym.
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string; what: string }> }) {
@@ -8,8 +10,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
   if (session.desk || session.staff) return new Response("Only the owner can download records.", { status: 403 });
   const h = await gymPage(slug), day = today(), asked = new URL(req.url).searchParams.get("month") ?? "", month = /^20\d\d-(0[1-9]|1[0-2])$/.test(asked) ? asked : day.slice(0, 7);
   let rows: (string | number)[][], name = what;
-  if (what === "members") rows = [["Name", "Mobile", "Plan", "Joined", "End date", "Dues", "Last visit"], ...(await h.db((tx) => s.getMembers(tx))).map((m) => [m.name, m.phone, m.plan_name, m.joined_on, m.ends, m.due, m.seen_on ?? ""])];
-  else if (what === "payments") rows = [["Date", "Member", "Plan", "For", "Paid by", "Amount", "Saved by"], ...(await h.db((tx) => s.getPayments(tx, "2000-01-01", "9999-01-01"))).map((p) => [p.paid_on, p.name, p.plan_name, p.kind, p.mode, p.amount, p.saved_by ?? ""])];
+  if (what === "members") rows = [["Name", "Mobile", "Plan", "Joined", "End date", "Dues", "Last visit", "Trainer", "Training until"], ...(await h.db((tx) => s.getMembers(tx))).map((m) => [m.name, m.phone, m.plan_name, m.joined_on, m.ends, m.due, m.seen_on ?? "", m.pt_trainer ?? "", m.pt_ends ?? ""])];
+  else if (what === "payments") rows = [["Date", "Member", "Plan", "For", "Paid by", "Amount", "Saved by", "Trainer"], ...(await h.db((tx) => s.getPayments(tx, "2000-01-01", "9999-01-01"))).map((p) => [p.paid_on, p.name, p.plan_name, p.kind, p.mode, p.amount, p.saved_by ?? "", p.trainer ?? ""])];
+  else if (what === "enquiries") rows = [["Date", "Name", "Mobile", "Came from", "Note", "Status", "Follow up on", "Reason", "Saved by"], ...(await h.db((tx) => allEnquiries(tx))).map((e) => [e.came_on, e.name, e.phone, e.source, e.note, { open: "Open", joined: "Joined", lost: "Not joining" }[e.status], e.follow_on ?? "", e.lost_reason, e.saved_by ?? ""])];
+  else if (what === "gst") {
+    const p = (n: number) => (n / 100).toFixed(2); name = `gst-${month}`;
+    rows = [["Invoice number", "Date", "Billed to", "GST number of the gym", "Value before GST", "CGST", "SGST", "Total"], ...(await h.db((tx) => taxBills(tx, month + "-01", monthAfter(month) + "-01"))).map((b) => [billNo(b), b.day, b.member_name, b.gym.gstin, p(b.total * 100 - b.cgst - b.sgst), p(b.cgst), p(b.sgst), p(b.total * 100)])];
+  }
   else if (what === "month") {
     const from = month + "-01", to = monthAfter(month) + "-01", d = await h.db(async (tx) => ({ f: await s.monthFigures(tx, month, day), paid: await s.getPayments(tx, from, to), spent: await s.getExpenses(tx, from, to), off: await s.getDiscounts(tx, from, to), back: await s.getRefunds(tx, from, to), closed: (await s.getClosings(tx, 2000)).filter((c) => daysBetween(from, c.day) >= 0 && c.day < to) }));
     name = month;
