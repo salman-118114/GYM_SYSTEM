@@ -30,15 +30,13 @@ The database is set up by itself when the app starts.
 
 Work on `product`, look at the test copy, then merge to `main`. GitHub runs every test on each push.
 
+## Knowing when someone asks for a call
+
+Requests are listed at the top of `/admin`. Open that page on your phone, sign in and press "Turn on alerts", then do the same on your computer. On an iPhone, add the page to the Home Screen first and open it from there. If the server address changes, turn alerts on again.
+
 ## Premium, for each gym
 
 Set the gym to Premium in `/admin` first. Staff logins then work straight away: the owner adds them in Settings.
-
-**Own web address.** The gym buys the address.
-1. In `/admin`, save it on the gym.
-2. Where the address was bought, point its A record at this server.
-3. In Dokploy, add it to the app on port 3000 with HTTPS. Do the same for `www`.
-4. In `/admin`, press "Check and turn on".
 
 **WhatsApp messages.** Once, for you: make a business app in Meta for Developers, add WhatsApp, and get your business verified. Set the webhook address to `https://yourdomain.com/api/whatsapp`, with your `WHATSAPP_VERIFY_TOKEN`, and subscribe to `messages`. For each gym:
 1. Use a number that isn't in the WhatsApp Business app; a number in use there can't be connected here.

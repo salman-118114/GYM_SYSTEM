@@ -4,7 +4,7 @@ import { attempt, gymAction, mustBeAble, type Can, type Here } from "@/lib/sessi
 import * as a from "@/lib/accounts";
 import * as s from "@/lib/store";
 import { Stop } from "@/lib/store";
-import { AUTO, clean, cleanText, today, type AutoKey, type MessageKey, type Settings, type Site } from "@/lib/rules";
+import { AUTO, clean, cleanText, today, type AutoKey, type MessageKey, type Settings } from "@/lib/rules";
 import { isColor, isStyle } from "@/lib/theme";
 import { sql } from "@/lib/db";
 import { newToken } from "@/lib/codes";
@@ -113,28 +113,9 @@ export const toDesk = async (slug: string, pin?: string) => act(slug, { write: f
 export const toOwner = async (slug: string, pin: string) => act(slug, { write: false }, async (h) => { if (h.staff) throw new Stop("Only the owner can do this."); await a.checkPin(h.gym, pin); await a.setDesk(h.tokenHash, false); });
 export const changePin = async (slug: string, pin: string) => act(slug, { ...owner, write: false }, (h) => a.setPin(h.gym.id, pin));
 
-/* The gym's free website */
-const link = (text: unknown, hosts: RegExp, what: string) => {
-  const t = clean(text, 400); if (!t) return "";
-  try { const u = new URL(/^https?:\/\//i.test(t) ? t : "https://" + t); if (hosts.test(u.hostname)) return "https://" + u.host + u.pathname + u.search; } catch {}
-  throw new Stop(what);
-};
-export const saveSite = async (slug: string, f: Site, request: boolean) => act(slug, owner, async (h) => {
-  const site = { about: cleanText(f.about, 600), address: clean(f.address, 200),
-    map: link(f.map, /(^|\.)(google\.(com|[a-z]{2}|com?\.[a-z]{2})|goo\.gl)$/i, "Paste the link from Google Maps."), instagram: link(f.instagram, /(^|\.)instagram\.com$/i, "Paste your Instagram page's link.") };
-  await sql`update gyms set site = ${sql.json(site)} where id = ${h.gym.id}`;
-  if (!request || h.gym.site_status !== "none") return;
-  if (h.may.trial) throw new Stop("Your details are saved. The free website starts with the Basic plan, so book a demo first.");
-  await sql`update gyms set site_status = 'requested' where id = ${h.gym.id}`;
-  await a.addRequest("website", { gymId: h.gym.id, name: h.owner.name, phone: h.owner.phone, gymName: h.gym.name, note: `Preview: ${a.siteOf(h.gym)}` });
+/* Asking us for something */
+export const answerSite = async (slug: string, answer: "yes" | "build" | "later") => act(slug, { ...owner, write: false }, async (h) => {
+  await a.answerSite(h.gym.id, answer === "later");
+  if (answer === "build") await a.addRequest("website", { gymId: h.gym.id, name: h.owner.name, phone: h.owner.phone, gymName: h.gym.name, note: "Pressed Build it with us" });
 });
-export const addPhoto = async (slug: string, dataUrl: string) => act(slug, owner, async (h) => {
-  const image = a.readImage(dataUrl, 900);
-  await h.db(async (tx) => {
-    await tx`select pg_advisory_xact_lock(hashtext(${h.gym.id}))`; // one at a time, so several uploads at once can't pass the limit
-    if ((await tx`select id from images where kind = 'photo'`).length >= 6) throw new Stop("You can have up to 6 photos.");
-    await tx`insert into images (gym_id, kind, type, data) values (${h.gym.id}, 'photo', ${image.type}, ${image.data})`;
-  });
-});
-export const removePhoto = async (slug: string, id: string) => act(slug, owner, (h) => h.db((tx) => { if (!s.isId(id)) throw new Stop("This photo can't be found."); return tx`delete from images where id = ${id} and kind = 'photo'`; }).then(() => {}));
-export const bookDemo = async (slug: string, note: string) => act(slug, { write: false }, (h) => a.addRequest("demo", { gymId: h.gym.id, name: h.owner.name, phone: h.owner.phone, gymName: h.gym.name, note }));
+export const bookDemo = async (slug: string, note: string, premium = false) => act(slug, { write: false }, (h) => a.addRequest(premium ? "premium" : "demo", { gymId: h.gym.id, name: h.owner.name, phone: h.owner.phone, gymName: h.gym.name, note }));

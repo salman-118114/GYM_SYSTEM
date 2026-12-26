@@ -87,7 +87,7 @@ export async function askApproval(gymId: string) {
 }
 
 /* Adding to the queue */
-type For = Pick<Gym, "id" | "name" | "settings" | "plan" | "paused" | "domain" | "domain_on" | "wa_number" | "wa_ready" | "pay_key">;
+type For = Pick<Gym, "id" | "name" | "settings" | "plan" | "paused" | "wa_number" | "wa_ready" | "pay_key">;
 const sends = (g: For, k: AutoKey) => { const auto = fullSettings(g.settings).auto; return extras(g).whatsapp && auto.agreed && auto[k] && g.wa_ready.includes(k); };
 // Welcomes and receipts answer something the member just did, so they only wait if it's night.
 const daytime = (now: Date) => { const h = hourNow(now), at = (day: string) => new Date(`${day}T06:00:00+05:30`), day = dayOf(now); return h < 6 ? at(day) : h >= 22 ? at(addDays(day, 1)) : now; };

@@ -8,5 +8,6 @@ export default function Page() { return <Legal title="Privacy" parts={[
   ["Who can see it", "The gym's own staff, and the member through their personal pass link. We look at a gym's records only to give support or keep the service running."],
   ["The gate camera", "Pictures from the gate camera are read on the gym's own device to find the QR. They are not saved or sent to us."],
   ["Cookies", "We use one cookie to keep you signed in. We don't use tracking or advertising cookies."],
+  ["WhatsApp and online payment", "These are used only by gyms on Premium. To send a message, we share the member's mobile number and the message with WhatsApp. To take an online payment, we share the member's name, mobile number and the amount with Razorpay. Members can stop the messages by replying STOP."],
   ["Seeing, correcting or deleting it", "Members can ask their gym to correct or delete their details. Gym owners can download their records at any time, and can ask us to delete their gym and everything in it."]
 ]} />; }

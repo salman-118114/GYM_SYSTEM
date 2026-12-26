@@ -69,7 +69,7 @@ test("owner PIN locks after five wrong tries", async () => {
   for (let i = 0; i < 5; i++) await assert.rejects(a.checkPin(gym, "0000"));
   await assert.rejects(a.checkPin(gym, "4821"), /Too many/);
 });
-test("trial, activation, pause and website rules", async () => {
+test("trial, activation and pause rules", async () => {
   const now = new Date("2026-12-10T10:00:00Z"), ends = (h: number) => ({ plan: "trial" as const, paused: false, trial_ends_at: new Date(now.getTime() + h * 36e5) });
   assert.deepEqual([access(ends(1), now).canWrite, access(ends(1), now).daysLeft], [true, 1]);
   assert.equal(access(ends(0), now).canWrite, false);
@@ -77,7 +77,6 @@ test("trial, activation, pause and website rules", async () => {
   assert.equal(access({ ...ends(9), paused: true }, now).canWrite, false);
   const g = await newGym(), read = async () => (await sql<a.Gym[]>`select * from gyms where id = ${g.gymId}`)[0];
   assert.equal(access(await read()).daysLeft, 7);
-  await assert.rejects(a.setSite(g.gymId, true), /Basic plan/);
   await sql`update gyms set trial_ends_at = now() - interval '3 days' where id = ${g.gymId}`;
   await a.extendTrial(g.gymId, 3);
   assert.equal(access(await read()).daysLeft, 3, "an ended trial is extended from today");

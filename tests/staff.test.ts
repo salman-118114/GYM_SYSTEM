@@ -6,9 +6,10 @@ import { inGym, sql } from "../lib/db";
 import * as s from "../lib/store";
 import * as a from "../lib/accounts";
 import * as st from "../lib/staff";
-import * as d from "../lib/domains";
+import * as al from "../lib/alerts";
+import { createPublicKey, verify } from "node:crypto";
 import { seal, unseal } from "../lib/secret";
-import { addDays, extras, today } from "../lib/rules";
+import { addDays, today } from "../lib/rules";
 after(finish);
 const premium = (id: string) => a.setPlan(id, "premium", addDays(today(), 60));
 const HERE = `staff-test-${Date.now()}`; // its own visitor, so sign-in limits from other tests do not count here
@@ -62,16 +63,26 @@ test("who saved it is kept with the payment, discount and expense", async () => 
   const h = await g.db((tx) => s.memberHistory(tx, id)); assert.deepEqual(h.paid.map((p) => p.saved_by), [null, "Ravi K"]); assert.equal(h.sold[0].saved_by, "Ravi K");
   assert.equal((await g.db((tx) => s.getExpenses(tx, day, "9999-01-01")))[0].saved_by, "Asha Rao");
 });
-test("a gym's own web address", async () => {
-  const A = await newGym("A gym"), B = await newGym("B gym"), name = `gym${Date.now()}.in`;
-  await assert.rejects(d.setDomain(A.gymId, name), /Premium/); await premium(A.gymId); await premium(B.gymId);
-  for (const bad of ["not an address", "localhost", "a.b", "-x.in", "1.2.3.4"]) await assert.rejects(d.setDomain(A.gymId, bad), Error, bad);
-  await d.setDomain(A.gymId, `https://www.${name.toUpperCase()}/plans`); let g = await gymOf(A.gymId); assert.equal(g.domain, name); assert.equal(g.domain_on, false);
-  assert.ok(!a.addressOf(g).includes(name), "links don't move until it's checked"); await assert.rejects(d.setDomain(B.gymId, name), /Another gym/);
-  assert.deepEqual({ ...(await d.gymAt("www." + name)) }, { slug: A.slug, ok: true }); assert.equal(await d.gymAt("nobody-has-this.example"), null);
-  await assert.rejects(d.checkDomain(A.gymId), /doesn't open this app yet/);
-  await sql`update gyms set domain_on = true where id = ${A.gymId}`; g = await gymOf(A.gymId); assert.equal(a.addressOf(g), `https://${name}`);
-  assert.ok(!a.addressOf({ ...g, plan: "basic" }).includes(name), "back on Basic, links use the main address"); assert.equal(extras({ ...g, plan: "basic" }).premium, false);
-  await d.setDomain(A.gymId, ""); assert.equal((await gymOf(A.gymId)).domain, null);
+test("the website question comes after 3 days, then weekly, and stops for good", async () => {
+  const g = await newGym(), days = async () => { const at = (await gymOf(g.gymId)).ask_site_at; return at && Math.round((at.getTime() - Date.now()) / 864e5); };
+  assert.equal(await days(), 3); await a.answerSite(g.gymId, true); assert.equal(await days(), 7); await a.answerSite(g.gymId, false); assert.equal(await days(), null);
+});
+test("a request reaches our devices without any names in it, and dead devices are dropped", async () => {
+  const seen: { to: string; auth: string; body: unknown }[] = [], before = globalThis.fetch, mark = `${Date.now()}`, dead = `https://push.example/dead-${mark}`, live = `https://push.example/live-${mark}`;
+  await assert.rejects(al.addDevice("http://push.example/x"), /can't get alerts/); await assert.rejects(al.addDevice("nonsense"), /can't get alerts/);
+  await al.addDevice(live); await al.addDevice(live); await al.addDevice(dead);
+  globalThis.fetch = (async (to: string, init: RequestInit) => { seen.push({ to, auth: (init.headers as Record<string, string>).Authorization, body: init.body }); return new Response(null, { status: to === dead ? 410 : 201 }); }) as typeof fetch;
+  const g = await newGym();
+  try {
+    await a.addRequest("premium", { gymId: g.gymId, name: "Asha Rao", phone: g.phone, gymName: "QA", note: "first" });
+    for (let i = 0; i < 100 && (await sql`select 1 from admin_devices where endpoint = ${dead}`).length; i++) await new Promise((r) => setTimeout(r, 20));
+    const mine = seen.filter((x) => x.to === live); assert.equal(mine.length, 1); assert.equal(mine[0].body, undefined);
+    const [, head, body, sig, pub] = /^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=(.+)$/.exec(mine[0].auth)!, raw = Buffer.from(pub, "base64url"), k = await al.alertKey(); assert.equal(pub, k); assert.equal(raw.length, 65);
+    const open = createPublicKey({ format: "jwk", key: { kty: "EC", crv: "P-256", x: raw.subarray(1, 33).toString("base64url"), y: raw.subarray(33).toString("base64url") } }); assert.ok(verify("sha256", Buffer.from(`${head}.${body}`), { key: open, dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url"))); assert.equal(JSON.parse(Buffer.from(body, "base64url").toString()).aud, "https://push.example");
+    assert.equal((await sql`select 1 from admin_devices where endpoint = ${dead}`).length, 0); assert.equal((await sql`select 1 from admin_devices where endpoint = ${live}`).length, 1);
+    await a.addRequest("premium", { gymId: g.gymId, name: "Asha Rao", phone: g.phone, gymName: "QA", note: "second" }); const rows = await sql`select note from requests where gym_id = ${g.gymId}`; assert.deepEqual(rows.map((r) => r.note), ["second"], "asking again updates the same line");
+    await new Promise((r) => setTimeout(r, 100));
+  } finally { globalThis.fetch = before; await al.removeDevice(live); await al.removeDevice(dead); }
+  await assert.rejects(g.db((tx) => tx`select * from server_keys`), /permission denied/); await assert.rejects(g.db((tx) => tx`select * from admin_devices`), /permission denied/);
 });
 test("saved keys are locked", () => { const x = seal("secret-key"); assert.ok(!x.includes("secret")); assert.equal(unseal(x), "secret-key"); assert.notEqual(seal("secret-key"), x); assert.throws(() => unseal(x.slice(0, -3) + "AAA")); });

@@ -7,7 +7,7 @@ import { Tabs } from "@/components/ui";
 import { gymPage } from "@/lib/session";
 import { getMember, getPlans, memberHistory } from "@/lib/store";
 import { clock, dayOf, daysBetween, firstName, initials, longDate, planLeft, plural, rupees, shortDate, statusOf, today } from "@/lib/rules";
-import { addressOf } from "@/lib/accounts";
+import { SITE_URL } from "@/lib/brand";
 import { KeepFresh } from "../../shell";
 import { Profile, ShareBlock } from "../profile";
 export const metadata: Metadata = { title: "Member" };
@@ -18,7 +18,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
   if (!d) notFound();
   const m = d.member, st = statusOf(m, day, h.settings.graceDays);
   const by = (name: string | null) => (h.has.premium && name ? `, by ${name}` : "");
-  const left = daysBetween(day, m.ends), over = left < 0, share = <section className="card pass-card" aria-labelledby="q" key="q"><h2 id="q">{fresh ? `Send ${firstName(m.name)} their QR` : "Check-in QR"}</h2><ShareBlock slug={slug} canWrite={h.may.canWrite} member={m} gym={h.gym.name} link={`${addressOf(h.gym)}/p/${m.code}`} template={fresh ? h.settings.messages.joined : h.settings.messages.resend} /></section>;
+  const left = daysBetween(day, m.ends), over = left < 0, share = <section className="card pass-card" aria-labelledby="q" key="q"><h2 id="q">{fresh ? `Send ${firstName(m.name)} their QR` : "Check-in QR"}</h2><ShareBlock slug={slug} canWrite={h.may.canWrite} member={m} gym={h.gym.name} link={`${SITE_URL}/p/${m.code}`} template={fresh ? h.settings.messages.joined : h.settings.messages.resend} /></section>;
   const facts: [string, string, string?][] = [["Plan", m.plan_name], [over ? "Ended on" : "Valid until", longDate(m.ends)], ["Pending", m.due ? rupees(m.due) : "None", m.due ? "owed" : ""], ["Mobile", m.phone ? `+91 ${m.phone}` : "Not saved"], ["Member since", longDate(m.joined_on)], ["Last visit", m.seen_on ? longDate(m.seen_on) : "Not yet"]];
   return <div className={`profile ${fresh ? "fresh" : ""}`}><KeepFresh seconds={30} />
     <header className="top"><Link className="icon-btn back" href={`${h.base}/members`} aria-label="Back"><Icon name="back" /></Link>{fresh && <p className="saved" role="status"><i className="tick"><Icon name="check" /></i>{firstName(m.name)} has joined</p>}</header>

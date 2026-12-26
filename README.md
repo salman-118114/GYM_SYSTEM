@@ -21,7 +21,7 @@ Needs Node 22 or newer, and Docker.
 | Website | `app/(site)` |
 | Registration | `app/register` |
 | The gym's app | `app/g/[slug]/app` |
-| Gym website, gate, member pass | `app/g/[slug]`, `app/gate`, `app/p` |
+| Gate, member pass | `app/gate`, `app/p` |
 | Admin panel | `app/admin` |
 | Money, members and check-in rules | `lib/store.ts`, `lib/rules.ts` |
 | Accounts, trials and plans | `lib/accounts.ts` |

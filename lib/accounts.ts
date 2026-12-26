@@ -1,7 +1,8 @@
 // Gyms, owners and sign-in. This part works across gyms, so it is kept away from the gym screens.
+import { alertAdmin } from "./alerts";
 import { sql, inGym } from "./db";
 import { checkSecret, hashSecret, hashToken, newToken, sameText } from "./codes";
-import { START_PLANS, addDays, clean, cleanPhone, emailProblem, extras, isDay, passwordProblem, phoneProblem, today, type GymPlan, type Right, type Settings, type Site } from "./rules";
+import { START_PLANS, addDays, clean, cleanPhone, emailProblem, extras, isDay, passwordProblem, phoneProblem, today, type GymPlan, type Right, type Settings } from "./rules";
 import { SITE_URL, TRIAL_DAYS } from "./brand";
 import { isColor, isStyle } from "./theme";
 import { Stop, isId } from "./store";
@@ -9,12 +10,10 @@ import { Stop, isId } from "./store";
 export type Gym = {
   id: string; slug: string; name: string; area: string; city: string; phone: string; opens: string; closes: string; style: string; color: string; logo_id: string | null;
   plan: GymPlan; trial_ends_at: Date; paid_until: string | null; paused: boolean; pin_hash: string | null; gate_token: string;
-  settings: Partial<Settings>; site: Partial<Site>; site_status: "none" | "requested" | "live"; last_active_at: Date; created_at: Date;
-  domain: string | null; domain_on: boolean; wa_number: string | null; wa_ready: string[]; wa_problem: string | null; pay_key: string | null;
+  settings: Partial<Settings>; ask_site_at: Date | null; last_active_at: Date; created_at: Date;
+  wa_number: string | null; wa_ready: string[]; wa_problem: string | null; pay_key: string | null;
 };
-// Member passes and the website use the gym's own address when it has one.
-export const addressOf = (g: Gym) => { const d = extras(g).domain; return d ? `https://${d}` : SITE_URL; };
-export const siteOf = (g: Gym) => { const d = extras(g).domain; return d ? `https://${d}` : `${SITE_URL}/g/${g.slug}`; };
+
 
 // The address of a gate screen works like a key. Anything that can't be one is not looked up.
 export const gymAtGate = async (token: unknown) => (typeof token === "string" && /^[\w-]{16,64}$/.test(token) ? (await sql<Gym[]>`select * from gyms where gate_token = ${token}`)[0] : undefined);
@@ -185,10 +184,13 @@ export async function useReset(token: string, password: string) {
 }
 
 /* Requests that reach the admin panel */
-export async function addRequest(kind: "demo" | "website" | "password", f: { name?: string; phone?: string; gymName?: string; note?: string; gymId?: string }) {
-  if (f.gymId && (await sql`select 1 from requests where gym_id = ${f.gymId} and kind = ${kind} and not done`).length) return; // already waiting
-  await sql`insert into requests (kind, gym_id, name, phone, gym_name, note) values (${kind}, ${f.gymId ?? null}, ${clean(f.name, 60)}, ${clean(f.phone, 200)}, ${clean(f.gymName, 60)}, ${clean(f.note, 300)})`;
+export async function addRequest(kind: "demo" | "premium" | "website" | "password", f: { name?: string; phone?: string; gymName?: string; note?: string; gymId?: string }) {
+  if (f.gymId && (await sql`select 1 from requests where gym_id = ${f.gymId} and kind = ${kind} and not done`).length) await sql`update requests set note = ${clean(f.note, 300)}, created_at = now() where gym_id = ${f.gymId} and kind = ${kind} and not done`; // still one line in the panel
+  else await sql`insert into requests (kind, gym_id, name, phone, gym_name, note) values (${kind}, ${f.gymId ?? null}, ${clean(f.name, 60)}, ${clean(f.phone, 200)}, ${clean(f.gymName, 60)}, ${clean(f.note, 300)})`;
+  alertAdmin().catch((e) => console.error("Alert not sent", e.message)); // the visitor doesn't wait for this
 }
+// "Do you have your own website?" Yes, or asking us to build one, ends it. Not yet asks again in a week.
+export const answerSite = (id: string, later: boolean) => sql`update gyms set ask_site_at = ${later ? sql`now() + interval '7 days'` : null} where id = ${id}`;
 
 /* Admin panel */
 export type AdminGym = Gym & { owner_id: string; owner: string; email: string; owner_phone: string; members: number; visits_week: number };
@@ -197,7 +199,7 @@ export const adminGyms = () => sql<AdminGym[]>`
     (select count(*)::int from members m where m.gym_id = g.id) as members,
     (select count(*)::int from checkins c where c.gym_id = g.id and c.at > now() - interval '7 days') as visits_week
   from gyms g join lateral (select * from owners where gym_id = g.id order by created_at limit 1) o on true order by g.created_at desc`;
-export type Request = { id: string; gym_id: string | null; kind: "demo" | "website" | "password"; name: string; phone: string; gym_name: string; note: string; done: boolean; created_at: Date; slug: string | null };
+export type Request = { id: string; gym_id: string | null; kind: "demo" | "premium" | "website" | "password"; name: string; phone: string; gym_name: string; note: string; done: boolean; created_at: Date; slug: string | null };
 export const adminRequests = () => sql<Request[]>`select r.*, g.slug from requests r left join gyms g on g.id = r.gym_id order by r.done, r.created_at desc limit 200`;
 const gymId = (id: string) => { if (!isId(id)) throw new Stop("This gym can't be found."); return id; };
 export async function extendTrial(id: string, days: number) {
@@ -210,12 +212,6 @@ export async function setPlan(id: string, plan: string, until: string) {
   await sql`update gyms set plan = ${plan}, paid_until = ${until}, paused = false where id = ${gymId(id)}`;
 }
 export const setPaused = (id: string, paused: boolean) => sql`update gyms set paused = ${paused} where id = ${gymId(id)}`;
-export async function setSite(id: string, live: boolean) {
-  const [g] = await sql`select plan from gyms where id = ${gymId(id)}`;
-  if (live && g?.plan === "trial") throw new Stop("The free website starts with the Basic plan.");
-  await sql`update gyms set site_status = ${live ? "live" : "none"} where id = ${id}`;
-  if (live) await sql`update requests set done = true where gym_id = ${id} and kind = 'website'`;
-}
 export const setDone = (id: string, done: boolean) => sql`update requests set done = ${done} where id = ${gymId(id)}`;
 export async function makeReset(id: string) {
   const [o] = await sql`select id from owners where gym_id = ${gymId(id)} order by created_at limit 1`;

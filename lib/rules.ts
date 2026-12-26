@@ -80,8 +80,7 @@ export const START_PLANS = [
   { name: "Monthly", days: 30, price: 1500 }, { name: "Quarterly", days: 90, price: 4000 },
   { name: "Half-yearly", days: 180, price: 7000 }, { name: "Yearly", days: 365, price: 12000 }
 ];
-export type Site = { about: string; address: string; map: string; instagram: string };
-export const fullSite = (saved: Partial<Site> | null | undefined): Site => ({ about: "", address: "", map: "", instagram: "", ...saved });
+export const KIND: Record<string, string> = { demo: "Call request", premium: "Premium", website: "Wants a website", password: "New password" };
 
 /* Trial and plans. A gym that can't write can still look at and download everything. */
 export type GymPlan = "trial" | "basic" | "premium";
@@ -91,8 +90,8 @@ export function access(gym: { plan: GymPlan; trial_ends_at: Date; paused: boolea
   return { trial, paused: gym.paused, canWrite: !gym.paused && (!trial || left > 0), daysLeft: trial ? Math.max(left > 0 ? 1 : 0, Math.ceil((left - 6e4) / 864e5)) : null };
 }
 // What a gym on Premium has switched on. Back on Basic, all of it stops and the records stay.
-export type Extra = { plan: GymPlan; paused: boolean; domain: string | null; domain_on: boolean; wa_number: string | null; wa_ready: string[]; pay_key: string | null };
-export const extras = (g: Extra) => { const premium = g.plan === "premium", on = premium && !g.paused; return { premium, domain: premium && g.domain_on ? g.domain : null, whatsapp: on && Boolean(g.wa_number), pay: on && Boolean(g.pay_key) }; };
+export type Extra = { plan: GymPlan; paused: boolean; wa_number: string | null; wa_ready: string[]; pay_key: string | null };
+export const extras = (g: Extra) => { const premium = g.plan === "premium", on = premium && !g.paused; return { premium, whatsapp: on && Boolean(g.wa_number), pay: on && Boolean(g.pay_key) }; };
 export const profitOf = (f: { collected: number; spent: number; refunded: number }) => f.collected - f.spent - f.refunded;
 export const hourNow = (now = new Date()) => (now.getUTCHours() + Math.floor((now.getUTCMinutes() + 330) / 60)) % 24;
 

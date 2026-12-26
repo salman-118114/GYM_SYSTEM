@@ -3,15 +3,15 @@ import { useState, type ReactNode } from "react";
 import { LookPicker } from "@/components/look-picker";
 import { MiniApp } from "@/components/mini-app";
 import type { Look } from "@/components/themed";
-import { CopyButton, ErrorText, Field, toast, useAct } from "@/components/ui";
-import { passwordProblem, wholeNumber, type MessageKey, type Settings, type Site } from "@/lib/rules";
+import { ErrorText, Field, toast, useAct } from "@/components/ui";
+import { passwordProblem, wholeNumber, type MessageKey, type Settings } from "@/lib/rules";
 import type { Plan } from "@/lib/store";
 import * as act from "../actions";
 const Card = ({ id, title, note, children, onSave, save = "Save", pending, error }: { id?: string; title: string; note?: ReactNode; children: ReactNode; onSave: (form: HTMLFormElement) => void; save?: string; pending: boolean; error: string }) => <section className="card" id={id}><h2>{title}</h2>{note && <p className="note wide-text">{note}</p>}<form noValidate autoComplete="off" onSubmit={(e) => { e.preventDefault(); onSave(e.currentTarget); }}>{children}<ErrorText>{error}</ErrorText><button className="btn main go" disabled={pending} >{pending ? "Saving…" : save}</button></form></section>;
 const text = (form: HTMLFormElement, k: string) => String(new FormData(form).get(k) ?? "");
 export function LookForm({ slug, look: saved }: { slug: string; look: Look }) {
   const [look, setLook] = useState(saved), a = useAct();
-  return <Card title="Your look" note="This changes the app, gate screen, member passes and website." {...a} save="Save look" onSave={() => a.run(() => act.saveLook(slug, look), () => toast("Your new look is live"))}><div className="reg-grid"><div><LookPicker look={look} onChange={(c) => setLook((l) => ({ ...l, ...c }))} /></div><div className="reg-side"><MiniApp look={look} /></div></div></Card>;
+  return <Card title="Your look" note="This changes the app, gate screen and member passes." {...a} save="Save look" onSave={() => a.run(() => act.saveLook(slug, look), () => toast("Your new look is live"))}><div className="reg-grid"><div><LookPicker look={look} onChange={(c) => setLook((l) => ({ ...l, ...c }))} /></div><div className="reg-side"><MiniApp look={look} /></div></div></Card>;
 }
 export function PlansForm({ slug, plans }: { slug: string; plans: Plan[] }) {
   const [rows, setRows] = useState(plans.map((p) => ({ k: p.id, id: p.id as string | undefined, name: p.name, days: String(p.days), price: String(p.price) }))), a = useAct(), put = (k: string, change: object) => setRows(rows.map((r) => (r.k === k ? { ...r, ...change } : r)));
@@ -33,20 +33,6 @@ const NAMES: [MessageKey, string][] = [["joined", "Welcome, with QR"], ["resend"
 export function MessagesForm({ slug, messages }: { slug: string; messages: Settings["messages"] }) {
   const a = useAct();
   return <Card title="Messages you send yourself" note="Words in { } are filled in for each member: {first}, {gym}, {plan}, {amount}, {date}, {days}, {when} and {link}." {...a} save="Save messages" onSave={(f) => a.run(() => act.saveMessages(slug, Object.fromEntries(NAMES.map(([k]) => [k, text(f, k)])) as Settings["messages"]), () => toast("Messages saved"))}><div className="halves">{NAMES.map(([k, name]) => <div key={k}><label className="field" htmlFor={`m-${k}`}>{name}</label><textarea className="text" id={`m-${k}`} name={k} maxLength={600} defaultValue={messages[k]} style={{ minHeight: 132 }} /></div>)}</div></Card>;
-}
-export function SiteForm({ slug, site, status, trial, photos, link, own }: { slug: string; site: Site; status: string; trial: boolean; photos: string[]; link: string; own: string }) {
-  const a = useAct(), p = useAct(), save = (f: HTMLFormElement, request: boolean) => a.run(() => act.saveSite(slug, { about: text(f, "about"), address: text(f, "address"), map: text(f, "map"), instagram: text(f, "instagram") }, request), () => toast(request ? "Request sent. We'll check it and publish." : "Website details saved"));
-  async function add(file: File) {
-    const url = URL.createObjectURL(file);
-    try { const i = new Image(); i.src = url; await i.decode(); const s = Math.min(1, 1400 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement("canvas"); c.width = i.naturalWidth * s; c.height = i.naturalHeight * s; c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height); const data = c.toDataURL("image/jpeg", 0.8); p.run(() => act.addPhoto(slug, data), () => toast("Photo added")); }
-    catch { p.setError("This picture couldn't be opened. Use a PNG or JPG."); } finally { URL.revokeObjectURL(url); }
-  }
-  return <section className="card" id="website"><h2>Your gym's website</h2><p className="note wide-text">{status === "live" ? "Your website is live. Changes you save here show on it straight away." : status === "requested" ? "We've got your request. We'll check the page and publish it." : trial ? "A free website with your logo, photos, plans and timings comes with the Basic plan. You can fill it in and see a preview now." : "Fill this in and send us a request. We'll check it and publish it for free."}</p>
-    <div className="linkbox"><code>{link}</code></div><div className="share-acts" style={{ maxWidth: 420 }}><a className="btn soft" href={link} target="_blank" rel="noreferrer">{status === "live" ? "Open website" : "See preview"}</a><CopyButton text={link} /></div>
-    {own && own !== "on" && <p className="note">{own === "soon" ? "Your own web address is being set up. The page moves there when it's ready, and old links keep working." : "Premium includes your own web address, such as yourgym.in. You buy the address, and we connect it. Message us when you have one."}</p>}
-    <h3>Photos</h3><div className="photo-row">{photos.map((id) => <figure key={id}><img src={`/img/${id}`} alt="Gym photo" /><button type="button" className="linklike" disabled={p.pending} onClick={() => p.run(() => act.removePhoto(slug, id), () => toast("Photo removed"))}>Remove</button></figure>)}{photos.length < 6 && <label className="btn soft file">{p.pending ? "Adding…" : "Add a photo"}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={p.pending} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) add(f); }} /></label>}</div><ErrorText>{p.error}</ErrorText>
-    <form noValidate onSubmit={(e) => { e.preventDefault(); save(e.currentTarget, false); }}><label className="field" htmlFor="s-about">About your gym</label><textarea className="text" id="s-about" name="about" maxLength={600} defaultValue={site.about} placeholder="What you're known for, your trainers, your equipment" /><div className="halves" style={{ gap: "0 16px" }}><div><Field label="Full address" name="address" maxLength={200} defaultValue={site.address} /></div><div><Field label="Google Maps link" name="map" defaultValue={site.map} /></div><div><Field label="Instagram link" name="instagram" defaultValue={site.instagram} /></div></div><ErrorText>{a.error}</ErrorText>
-      <div className="sheet-acts" style={{ maxWidth: 520 }}><button className="btn soft" disabled={a.pending}>Save details</button>{status === "none" && !trial && <button type="button" className="btn main" disabled={a.pending} onClick={(e) => save(e.currentTarget.form!, true)}>Request my website</button>}</div></form></section>;
 }
 export function SecurityForm({ slug, hasPin }: { slug: string; hasPin: boolean }) {
   const a = useAct(), b = useAct();

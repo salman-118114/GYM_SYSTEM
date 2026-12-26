@@ -5,12 +5,14 @@ import { Plate, Ring, Roll } from "@/components/roll";
 import { Mark, lookOf } from "@/components/themed";
 import { gymPage } from "@/lib/session";
 import * as s from "@/lib/store";
-import { byPlan, MODES, clock, profitOf, daysBetween, firstName, followLists, initials, monthAfter, monthBefore, monthName, planLeft, plural, rupees, today, weekDate } from "@/lib/rules";
+import { byPlan, MODES, clock, profitOf, daysBetween, firstName, followLists, initials, monthAfter, monthBefore, monthName, planLeft, plural, rupees, today, waLink, weekDate } from "@/lib/rules";
 import { MonthChart } from "./charts";
 import { FollowUp } from "./follow-up";
 import { Bars, Sums } from "./parts";
 import { payProblems } from "@/lib/online";
+import { SUPPORT_WHATSAPP } from "@/lib/brand";
 import { ClearProblem, ClearScans, KeepFresh } from "./shell";
+import { AskSite } from "./ask-site";
 import { HideChecklist } from "./more/buttons";
 export const dynamic = "force-dynamic";
 const RESULT: Record<string, [string, string]> = { good: ["", ""], warn: ["", ""], expired: ["Plan ended", "bad"], repeat: ["Scanned again", "warn"] };
@@ -27,9 +29,11 @@ export default async function Today({ params }: { params: Promise<{ slug: string
     { done: settings.gateOpened, name: "Open the gate screen", note: "On any phone or tablet at your entrance.", go: "Set up the gate", url: "/checkin", icon: "scan" }];
   const left = steps.filter((x) => !x.done).length, next = steps.findIndex((x) => !x.done), setup = can.owner && !settings.checklistHidden && left > 0 && write;
 
+  const askSite = can.owner && gym.ask_site_at && gym.ask_site_at <= new Date() && <AskSite slug={gym.slug} link={SUPPORT_WHATSAPP && waLink(SUPPORT_WHATSAPP, `Hey, I want to build a website for my gym, ${gym.name}, in ${gym.area}, ${gym.city}.`)} />;
+
   // On the first day there is nothing to report yet, so the screen shows what to do instead.
   if (setup && !d.members.length) return <><KeepFresh />{top(`${left === 3 ? "Three steps" : left === 2 ? "Two steps" : "One step"} and ${gym.name} is ready to run from here.`)}
-    <div className="first"><ol className="first-steps">{steps.map((x, i) => <li key={x.name} className={x.done ? "done" : i === next ? "next" : ""}><Link href={base + x.url}>{i === next && <Plate />}
+    {askSite}<div className="first"><ol className="first-steps">{steps.map((x, i) => <li key={x.name} className={x.done ? "done" : i === next ? "next" : ""}><Link href={base + x.url}>{i === next && <Plate />}
       <span className="tick">{x.done ? <Icon name="check" /> : <b>{i + 1}</b>}</span>
       <div className="first-pic num" aria-hidden="true">{i === 0 ? d.plans.slice(0, 3).map((p) => <span key={p.id}>{p.name}<b>{rupees(p.price)}</b></span>) : i === 1 ? [["RV", .8], ["FK", .45], ["MP", .2]].map(([t, l]) => <Ring key={t as string} text={t as string} left={l as number} />) : <i className="first-gate"><Icon name="scan" /></i>}</div>
       <h2>{x.name}</h2><p>{x.done ? "Done" : x.note}</p><span className="first-go">{x.done ? "Look again" : x.go}<Icon name="next" /></span></Link></li>)}</ol>
@@ -50,6 +54,7 @@ export default async function Today({ params }: { params: Promise<{ slug: string
       {twice.length > 0 && <section className="card twice" role="alert" aria-labelledby="t-t"><header><Icon name="warn" /><div><h2 id="t-t">Scanned twice today: {plural(twice.length, "member")}</h2><p>The same QR was used again{limit > 0 && ` within ${plural(limit, "hour")}`}. Check that nobody is sharing it{can.owner && write && ", then clear it"}.</p></div></header>
         <ul>{twice.slice(0, 2).map(again)}</ul>{twice.length > 2 && <details><summary>Show {twice.length - 2} more</summary><ul>{twice.slice(2).map(again)}</ul></details>}</section>}
       {d.odd.length > 0 && <section className="card twice odd" role="alert" aria-labelledby="o-p"><header><Icon name="warn" /><div><h2 id="o-p">An online payment needs a look</h2></div></header><ul>{d.odd.map((p) => <li key={p.id}><Link href={`${base}/members/${p.member_id}`}><span><b>{p.name}</b><span className="num">{p.problem}</span></span><Icon name="next" /></Link><ClearProblem slug={gym.slug} id={p.id} /></li>)}</ul></section>}
+      {askSite}
       {setup && <section className="card setup" aria-label="Get your gym ready"><p><b>{plural(3 - left, "step")} done, {left} to go</b></p><ul>{steps.map((x, i) => <li key={x.name} className={x.done ? "done" : i === next ? "next" : ""}><Link href={base + x.url}><span className="tick">{x.done ? <Icon name="check" /> : <b>{i + 1}</b>}</span>{x.name}</Link></li>)}</ul><HideChecklist slug={gym.slug} /></section>}
       <section className="tile take num" aria-labelledby="take"><Plate /><h2 id="take">Collected today</h2><p className="value"><Roll text={rupees(collected)} /></p><p>{d.paid.length ? plural(d.paid.length, "payment") : "No payments yet"}</p>
         <div className="mix" aria-hidden="true">{collected > 0 && by.map(([m, v]) => v > 0 && <i key={m} className={m} style={{ flexGrow: v }} />)}</div><dl className="split">{by.map(([m, v]) => <div key={m}><dt><i className={m} aria-hidden="true" />{m}</dt><dd>{rupees(v)}</dd></div>)}</dl></section>

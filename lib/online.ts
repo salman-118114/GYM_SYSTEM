@@ -1,7 +1,8 @@
 // Members paying online, a Premium feature. Each gym uses its own Razorpay account, so the money goes straight to the gym.
 // Nothing is saved as paid until Razorpay itself says so. We ask Razorpay; we never trust what the member's browser sends.
 import { inGym, sql, type Tx } from "./db";
-import { addressOf, type Gym } from "./accounts";
+import { SITE_URL } from "./brand";
+import { type Gym } from "./accounts";
 import { canRenew, dayOf, extras, renewedUntil, rupees, today } from "./rules";
 import { getMember, getPlans, isId, lockMember, Stop } from "./store";
 import { seal, unseal } from "./secret";
@@ -123,7 +124,7 @@ export async function startPay(g: Gym, memberId: string, want: { kind: "due" | "
   try {
     const r = await call(auth, "POST", "/payment_links", { amount: amount * 100, currency: "INR", accept_partial: false, reference_id: id, expire_by: Math.floor(Date.now() / 1000) + 20 * 60,
       description: `${plan ? `${plan.name} plan` : "Pending payment"} at ${g.name}`, customer: { name: m.name, ...(m.phone && { contact: `+91${m.phone}` }) }, notify: { sms: false, email: false }, reminder_enable: false,
-      callback_url: `${addressOf(g)}/p/${m.code}?paid=1`, callback_method: "get" });
+      callback_url: `${SITE_URL}/p/${m.code}?paid=1`, callback_method: "get" });
     if (!/^https:\/\//.test(String(r.short_url)) && !process.env.RAZORPAY_API) throw new RzError(0, "No payment page");
     await sql`update pay_links set link_id = ${r.id}, url = ${r.short_url} where id = ${id}`;
     return String(r.short_url);
