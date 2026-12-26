@@ -97,7 +97,12 @@ test("check-in results", async () => {
   assert.equal(await scan(paid, "2027-01-09T23:50:00"), "warn", "last day still works");
   assert.equal(await scan(paid, "2027-01-10T06:00:00"), "bad");
   assert.equal((await g.db((tx) => s.checkIn(tx, { code: "NOPE" }, rules))).outcome, "unknown");
-  assert.equal((await g.db((tx) => s.getVisits(tx, "2026-12-11"))).length, 4, "repeat scans in a row are one line");
+  assert.equal((await g.db((tx) => s.getVisits(tx, "2026-12-11"))).length, 5, "each second scan is kept");
+  assert.equal(await scan(owes, "2026-12-11T06:30:00"), "repeat"); assert.equal(await scan(owes, "2026-12-11T06:30:40"), "repeat");
+  const visits = await g.db((tx) => s.getVisits(tx, "2026-12-11")), twice = s.scannedTwice(visits), t = (d?: Date) => d?.toISOString();
+  assert.equal(visits.length, 6, "holding the QR up again within a minute is one line");
+  assert.deepEqual(twice.map((x) => [x.id, t(x.first), x.again.map(t)]), [[owes, t(at("2026-12-11T06:00:00")), [t(at("2026-12-11T06:30:40"))]], [paid, t(at("2026-12-11T00:10:00")), [t(at("2026-12-11T01:00:00")), t(at("2026-12-11T01:05:00"))]]]);
+  assert.deepEqual(s.scannedTwice(await g.db((tx) => s.getVisits(tx, "2027-01-10"))), [], "an ended plan is not a second scan");
 });
 test("lists and status", () => {
   const m = (ends: string, due = 0, seen_on: string | null = DAY) => ({ id: ends, name: "A", phone: "", code: "", joined_on: "2026-11-01", plan_id: "", plan_name: "", ends, due, due_since: due ? "2026-12-01" : null, seen_on });

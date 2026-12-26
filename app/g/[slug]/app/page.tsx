@@ -42,9 +42,12 @@ export default async function Today({ params }: { params: Promise<{ slug: string
   const hourName = (x: number) => `${x % 12 || 12} ${x < 12 ? "am" : "pm"}`, who = new Map(d.members.map((m) => [m.id, m]));
   const turned = [...new Map(d.visits.filter((v) => v.result === "expired" && (who.get(v.member_id)?.ends ?? day) < day).map((v) => [v.member_id, v])).values()].slice(0, 2);
   const brief = due || lists.expiring.length ? [due && `${plural(lists.due.length, "member")} ${lists.due.length === 1 ? "owes" : "owe"} you ${rupees(due)}`, lists.expiring.length && `${plural(lists.expiring.length, "plan")} ${lists.expiring.length === 1 ? "ends" : "end"} this week`].filter(Boolean).join(", and ") + "." : "Everyone has paid, and no plans end this week.";
-  const diff = d.now.collected - lastSame;
-  return <><KeepFresh />{top(brief)}
+  const diff = d.now.collected - lastSame, twice = s.scannedTwice(d.visits), limit = settings.repeatScanHours;
+  const again = (t: (typeof twice)[number]) => <li key={t.id}><Link href={`${base}/members/${t.id}`}><span><b>{t.name}</b><span className="num">{t.first && `Checked in ${clock(t.first)}. `}Scanned again {t.again.length > 3 && `${t.again.length} times, last at `}{t.again.slice(t.again.length > 3 ? -1 : 0).map(clock).join(", ")}</span></span><Icon name="next" /></Link></li>;
+  return <><KeepFresh seconds={10} />{top(brief)}
     <div className="grid">
+      {twice.length > 0 && <section className="card twice" role="alert" aria-labelledby="t-t"><header><Icon name="warn" /><div><h2 id="t-t">Scanned twice today: {plural(twice.length, "member")}</h2><p>The same QR was used again{limit > 0 && ` within ${plural(limit, "hour")}`}. Check that nobody is sharing it.</p></div></header>
+        <ul>{twice.slice(0, 2).map(again)}</ul>{twice.length > 2 && <details><summary>Show {twice.length - 2} more</summary><ul>{twice.slice(2).map(again)}</ul></details>}</section>}
       {setup && <section className="card setup" aria-label="Get your gym ready"><p><b>{plural(3 - left, "step")} done, {left} to go</b></p><ul>{steps.map((x, i) => <li key={x.name} className={x.done ? "done" : i === next ? "next" : ""}><Link href={base + x.url}><span className="tick">{x.done ? <Icon name="check" /> : <b>{i + 1}</b>}</span>{x.name}</Link></li>)}</ul><HideChecklist slug={gym.slug} /></section>}
       <section className="tile take num" aria-labelledby="take"><Plate /><h2 id="take">Collected today</h2><p className="value"><Roll text={rupees(collected)} /></p><p>{d.paid.length ? plural(d.paid.length, "payment") : "No payments yet"}</p>
         <div className="mix" aria-hidden="true">{collected > 0 && by.map(([m, v]) => v > 0 && <i key={m} className={m} style={{ flexGrow: v }} />)}</div><dl className="split">{by.map(([m, v]) => <div key={m}><dt><i className={m} aria-hidden="true" />{m}</dt><dd>{rupees(v)}</dd></div>)}</dl></section>

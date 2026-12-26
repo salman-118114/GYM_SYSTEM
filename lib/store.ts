@@ -155,9 +155,9 @@ export async function checkIn(tx: Tx, who: { code: string } | { id: string }, ru
   const [last] = await tx`select at from checkins where member_id = ${member.id} and result in ('good', 'warn') order by at desc limit 1`;
   const repeat = kind !== "bad" && last && now.getTime() - last.at.getTime() < rules.repeatScanHours * 36e5;
   const result = kind === "bad" ? "expired" : repeat ? "repeat" : kind;
-  // Holding the same rejected code up again should not fill the staff list.
+  // Holding the same code up again should not fill the staff list. Second scans a minute apart are kept, so the owner sees each one.
   const same = repeat || kind === "bad"
-    ? await tx`update checkins set at = ${now} where id = (select id from checkins where member_id = ${member.id} order by at desc limit 1) and result = ${result} and at > ${new Date(now.getTime() - 6e5)} returning id` : [];
+    ? await tx`update checkins set at = ${now} where id = (select id from checkins where member_id = ${member.id} order by at desc limit 1) and result = ${result} and at > ${new Date(now.getTime() - (repeat ? 6e4 : 6e5))} returning id` : [];
   if (!same.length) await tx`insert into checkins (gym_id, member_id, at, result) values (${GYM(tx)}, ${member.id}, ${now}, ${result})`;
   return { outcome: repeat ? "repeat" : kind, name: member.name, id: member.id, lastAt: last?.at };
 }
@@ -165,6 +165,14 @@ export type Visit = { id: string; member_id: string; name: string; at: Date; res
 export const getVisits = (tx: Tx, day: string, limit = 500) => tx<Visit[]>`
   select c.id, c.member_id, m.name, c.at, c.result from checkins c join members m on m.id = c.member_id
   where c.at >= (${day}::date::timestamp at time zone 'Asia/Kolkata') and c.at < ((${day}::date + 1)::timestamp at time zone 'Asia/Kolkata') order by c.at desc limit ${limit}`;
+
+// Everyone whose QR was scanned again too soon, latest first, with the check-in it followed.
+export function scannedTwice(visits: Visit[]) {
+  const found = new Map<string, { id: string; name: string; first?: Date; again: Date[] }>();
+  for (const v of visits) if (v.result === "repeat") { const f = found.get(v.member_id) ?? { id: v.member_id, name: v.name, again: [] }; f.again.unshift(v.at); found.set(v.member_id, f); }
+  for (const f of found.values()) f.first = visits.find((v) => v.member_id === f.id && (v.result === "good" || v.result === "warn") && v.at <= f.again[0])?.at;
+  return [...found.values()];
+}
 
 export async function markReminded(tx: Tx, day: string, id: string, list: string) {
   if (!isId(id) || !["due", "expiring", "ended", "absent"].includes(list)) throw new Stop("This member can't be found.");
