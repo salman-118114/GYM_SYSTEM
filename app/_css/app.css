@@ -183,7 +183,7 @@ dialog.leaving { position: fixed; inset: auto 0 0; z-index: 40; animation: sink 
 .sheet-top h2 { font: var(--display-weight) 26px/1.12 var(--display); min-width: 0; overflow-wrap: anywhere; } .sheet-in { padding: 0 18px calc(20px + env(safe-area-inset-bottom)); }
 dialog .sub { color: var(--muted); }
 .sheet-acts { display: flex; gap: var(--s2); margin-top: var(--s5); } .sheet-acts .btn { flex: 1; min-height: 54px; } .sheet-acts .btn.main { flex: 2; }
-.bubble { position: relative; margin: var(--s4) 0 var(--s3); padding: var(--s4); border-radius: 16px 16px 16px 4px; background: var(--raised); overflow-wrap: anywhere; line-height: 1.5; }
+.bubble { position: relative; margin: var(--s4) 0 var(--s3); padding: var(--s4); border-radius: 16px 16px 16px 4px; background: var(--raised); overflow-wrap: anywhere; line-height: 1.5; white-space: pre-line; }
 .toast { position: fixed; z-index: 50; left: 50%; bottom: 100px; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 32px); padding: 14px 20px 14px 16px; background: var(--text); color: var(--bg); border-radius: var(--r-l); font-weight: 600; opacity: 0; transform: translate(-50%, 24px) scale(.96); transition: opacity 260ms, transform 460ms var(--out); pointer-events: none; box-shadow: 0 18px 40px -14px rgb(0 0 0 / .5); } .toast.show { opacity: 1; transform: translate(-50%, 0); } .toast svg { stroke-width: 2.6; }
 
 /* Fields */

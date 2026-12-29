@@ -2,7 +2,7 @@
 import type { Tx } from "./db";
 import { newCode } from "./codes";
 import { billDue, billSale, type Biller } from "./bills";
-import { MODES, EXPENSE_MODES, addDays, canRenew, clean, cleanPhone, dayOf, daysBetween, isDay, isFrozen, longDate, nameProblem, personName, phoneProblem, renewedUntil, rupees, statusOf, type Member, type Mode, type Settings } from "./rules";
+import { MODES, EXPENSE_MODES, addDays, canRenew, clean, cleanPhone, dayOf, daysBetween, isDay, isFrozen, longDate, nameProblem, personName, phoneProblem, renewedUntil, rupees, statusOf, type Member, type Mode, type Rhythm, type Settings, RHYTHM } from "./rules";
 
 // Thrown for anything staff can fix. The message is shown to them, and nothing is saved.
 export class Stop extends Error {}
@@ -249,11 +249,23 @@ export async function clearScans(tx: Tx, id: string, upTo: Date) {
 }
 
 export async function markReminded(tx: Tx, day: string, id: string, list: string) {
-  if (!isId(id) || !["due", "expiring", "ended", "absent"].includes(list)) throw new Stop("This member can't be found.");
+  if (!isId(id) || !["due", "expiring", "ended", "slowing", "absent"].includes(list)) throw new Stop("This member can't be found.");
   await tx`insert into reminders (gym_id, member_id, list, sent_on) values (${GYM(tx)}, ${id}, ${list}, ${day}) on conflict (member_id, list) do update set sent_on = excluded.sent_on`;
+  await tx`insert into reminder_log (gym_id, member_id, list, sent_on) values (${GYM(tx)}, ${id}, ${list}, ${day}) on conflict do nothing`;
 }
 // A reminder counts for a week. After that the button offers to remind them again.
 export const getReminded = async (tx: Tx, day: string) => (await tx`select list, member_id from reminders where sent_on > ${addDays(day, -7)}`).map((r) => `${r.list}-${r.member_id}`);
+
+// How many days each member came in the last two weeks, and in the four weeks before. Today isn't over, so it is left out.
+export async function getRhythm(tx: Tx, day: string): Promise<Rhythm> {
+  const mid = addDays(day, -RHYTHM.lately), from = addDays(mid, -RHYTHM.before);
+  const came = tx`select distinct member_id, (at at time zone 'Asia/Kolkata')::date as d from checkins where result in ('good', 'warn') and at >= (${from}::date::timestamp at time zone 'Asia/Kolkata') and at < (${day}::date::timestamp at time zone 'Asia/Kolkata')`;
+  const [opened] = await tx`select count(distinct d) filter (where d < ${mid}::date)::int as before, count(distinct d) filter (where d >= ${mid}::date)::int as lately from (${came}) c`;
+  const visits = await tx<Rhythm["visits"]>`select member_id, count(*) filter (where d < ${mid}::date)::int as before, count(*) filter (where d >= ${mid}::date)::int as lately from (${came}) c group by member_id`;
+  // Anyone on a freeze in these weeks was away for a reason we already know.
+  const away = await tx`select distinct member_id from freezes where to_day > from_day and to_day > ${from} and from_day <= ${day}`;
+  return { opened: { before: opened.before, lately: opened.lately }, visits: visits.map((v) => ({ ...v })), away: away.map((a) => a.member_id as string) };
+}
 
 /* Expenses and the cash drawer */
 export type Expense = { id: string; spent_on: string; type: string; note: string; amount: number; mode: string; saved_by: string | null };

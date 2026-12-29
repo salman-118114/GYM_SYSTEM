@@ -6,7 +6,7 @@ import { Icon, type IconName } from "@/components/icons";
 import { ErrorText, Sheet, toast, useAct, useGlide } from "@/components/ui";
 import { plural } from "@/lib/rules";
 import type { Can } from "@/lib/session";
-import { bookDemo, clearPayProblem, clearScans } from "./actions";
+import { bookDemo, clearPayProblem, clearAlert, clearScans } from "./actions";
 
 type Item = [string, string, IconName, keyof Can];
 const DAILY: [string, string, IconName][] = [["", "Today", "home"], ["/members", "Members", "people"], ["/checkin", "Check in", "scan"], ["/dues", "Dues", "rupee"], ["/enquiries", "Enquiries", "phone"]];
@@ -56,6 +56,10 @@ export function TrialBar({ slug, trial, paused, canWrite, daysLeft }: { slug: st
 export function ClearScans({ slug, id, name, upTo }: { slug: string; id: string; name: string; upTo: Date }) {
   const { run, pending, error } = useAct();
   return <><button className="btn soft" disabled={pending} aria-label={`Clear the alert for ${name}`} onClick={() => run(() => clearScans(slug, id, upTo), () => toast(`${name}'s alert is cleared`))}>Clear</button>{error && <ErrorText>{error}</ErrorText>}</>;
+}
+export function ClearAlert({ slug, id, name }: { slug: string; id: string; name: string }) {
+  const { run, pending, error } = useAct();
+  return <><button className="btn soft" disabled={pending} aria-label={`Clear the alert: ${name}`} onClick={() => run(() => clearAlert(slug, id), () => toast("Alert cleared"))}>Clear</button>{error && <ErrorText>{error}</ErrorText>}</>;
 }
 export function ClearProblem({ slug, id }: { slug: string; id: string }) {
   const { run, pending, error } = useAct();

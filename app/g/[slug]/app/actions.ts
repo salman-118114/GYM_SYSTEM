@@ -14,6 +14,7 @@ import * as online from "@/lib/online";
 import { queueReceipt, queueWelcome } from "@/lib/whatsapp";
 import { billByKey, billerOf, sendBill, type SendBill } from "@/lib/bills";
 import * as enq from "@/lib/enquiries";
+import { moneyAlerts } from "@/lib/watch";
 import { gstinProblem } from "@/lib/rules";
 import type { Tx } from "@/lib/db";
 import { after } from "next/server";
@@ -73,6 +74,11 @@ export const closeDay = async (slug: string, f: Parameters<typeof s.closeDay>[2]
 const owner = { need: "owner" as const };
 // Only the owner can clear this, so staff can't hide who is sharing a pass.
 export const clearScans = async (slug: string, id: string, upTo: Date) => act(slug, owner, (h) => h.db((tx) => s.clearScans(tx, id, upTo)));
+export const clearAlert = async (slug: string, key: string) => act(slug, owner, async (h) => {
+  // Only alerts still on show are remembered, so this list never grows.
+  const now = (await h.db((tx) => moneyAlerts(tx, today(), h.settings.bigDiscount))).map((x) => x.key);
+  await saveSettings(h, { alertsCleared: now.filter((k) => k === key || h.settings.alertsCleared.includes(k)) });
+});
 export const saveGym = async (slug: string, f: Parameters<typeof a.checkGym>[0]) => act(slug, owner, async (h) => {
   const g = a.checkGym(f);
   await sql`update gyms set name = ${g.name}, area = ${g.area}, city = ${g.city}, phone = ${g.phone}, opens = ${g.opens}, closes = ${g.closes} where id = ${h.gym.id}`;
@@ -104,8 +110,8 @@ const list = (items: unknown, what: string) => {
   return l;
 };
 const within = (n: unknown, from: number, to: number, what: string) => { if (!Number.isInteger(n) || (n as number) < from || (n as number) > to) throw new Stop(`${what}: enter a number from ${from} to ${to}.`); return n as number; };
-export const saveRules = async (slug: string, f: Pick<Settings, "absentAfterDays" | "graceDays" | "repeatScanHours" | "discountReasons" | "expenseTypes" | "freezeMostDays" | "freezeReasons">) => act(slug, owner, (h) => saveSettings(h, {
-  absentAfterDays: within(f.absentAfterDays, 2, 60, "Absent after"), graceDays: within(f.graceDays, 0, 30, "Extra days"), repeatScanHours: within(f.repeatScanHours, 0, 12, "Second scan"),
+export const saveRules = async (slug: string, f: Pick<Settings, "absentAfterDays" | "graceDays" | "repeatScanHours" | "bigDiscount" | "discountReasons" | "expenseTypes" | "freezeMostDays" | "freezeReasons">) => act(slug, owner, (h) => saveSettings(h, {
+  absentAfterDays: within(f.absentAfterDays, 2, 60, "Absent after"), graceDays: within(f.graceDays, 0, 30, "Extra days"), repeatScanHours: within(f.repeatScanHours, 0, 12, "Second scan"), bigDiscount: within(f.bigDiscount, 1, 100, "Big discount"),
   freezeMostDays: within(f.freezeMostDays, 0, 180, "Freeze days"), freezeReasons: list(f.freezeReasons, "freeze reasons"),
   discountReasons: list(f.discountReasons, "discount reasons"), expenseTypes: list(f.expenseTypes, "expense types")
 }));

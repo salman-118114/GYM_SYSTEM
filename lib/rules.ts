@@ -62,14 +62,15 @@ export function gstinProblem(gstin: string) {
 }
 
 /* What each gym can change */
-export type ListKey = "due" | "expiring" | "ended" | "absent";
+export type ListKey = "due" | "expiring" | "ended" | "slowing" | "absent";
 export type MessageKey = ListKey | "joined" | "resend" | "receipt" | "enquiry" | "training";
 export type Settings = {
-  absentAfterDays: number; graceDays: number; repeatScanHours: number;
+  absentAfterDays: number; graceDays: number; repeatScanHours: number; bigDiscount: number;
   discountReasons: string[]; expenseTypes: string[];
   messages: Record<MessageKey, string>;
   freezeMostDays: number; freezeReasons: string[]; trainers: string[];
   bill: { gstin: string; legalName: string; address: string };
+  alertsCleared: string[];
   plansChecked: boolean; gateOpened: boolean; checklistHidden: boolean;
   auto: Record<AutoKey | "agreed", boolean>;
 };
@@ -79,7 +80,7 @@ export type AutoKey = keyof typeof AUTO;
 export const RIGHTS = { pay: ["Take payments", "Add members, collect dues, renew, add expenses and close the cash"], discount: ["Give discounts", "Lower a price, with a reason"], reports: ["See reports", "Profit, expenses and monthly figures"] } as const;
 export type Right = keyof typeof RIGHTS;
 export const START_SETTINGS: Settings = {
-  absentAfterDays: 7, graceDays: 0, repeatScanHours: 2,
+  absentAfterDays: 7, graceDays: 0, repeatScanHours: 2, bigDiscount: 20,
   discountReasons: ["Student", "Friend or family", "Festival offer", "Couple or group"],
   expenseTypes: ["Salaries", "Rent", "Electricity", "Repairs", "Supplies"],
   freezeMostDays: 30, freezeReasons: ["Travelling", "Injury or illness", "Exams or work"], trainers: [],
@@ -89,12 +90,14 @@ export const START_SETTINGS: Settings = {
     resend: "Hi {first}, here is your check-in QR for {gym}. Open this link and show it at the gate: {link}",
     due: "Hi {first}, ₹{amount} is pending on your {plan} plan at {gym}. You can pay by UPI or at the desk. Thanks!",
     expiring: "Hi {first}, your {plan} plan at {gym} ends {when}. Renew for ₹{amount} and keep your streak going.",
+    slowing: "Hi {first}, we've seen less of you at {gym} lately. Is everything okay? If your timings or workout need a change, tell us and we'll help.",
     absent: "Hi {first}, we haven't seen you at {gym} for {days} days. Everything okay? Tell us when you're coming and we'll plan a session.",
     ended: "Hi {first}, your {plan} plan at {gym} ended on {date}. Come back any time: it is ₹{amount} to start again.",
     receipt: "Hi {first}, {gym} has received your payment of ₹{amount}. Here is your receipt: {link}",
     enquiry: "Hi {first}, thanks for asking about {gym}. Would you like to come in for a look around? Tell me a good time.",
     training: "Hi {first}, the last day of your personal training with {trainer} at {gym} is {date}. Shall we book the next month?"
   },
+  alertsCleared: [],
   plansChecked: false, gateOpened: false, checklistHidden: false,
   auto: { joined: false, receipt: false, due: false, expiring: false, absent: false, agreed: false }
 };
@@ -158,8 +161,8 @@ export const canRenew = (m: Pick<Member, "ends"> & Frozen, day: string) => !isFr
 // Renewing early adds to the days left. After a plan has ended, the new one starts today.
 export const renewedUntil = (m: Pick<Member, "ends">, day: string, planDays: number) => addDays(m.ends > day ? m.ends : day, planDays);
 
-export type FollowRow = { member: Member; days: number };
-export function followLists(members: Member[], day: string, absentAfter: number): Record<ListKey, FollowRow[]> {
+export type FollowRow = { member: Member; days: number; usual?: number };
+export function followLists(members: Member[], day: string, absentAfter: number): Record<Exclude<ListKey, "slowing">, FollowRow[]> {
   const left = (m: Member) => daysBetween(day, m.ends);
   // Someone who has never checked in counts from the day they joined, and someone back from a freeze from the day it ended.
   const away = (m: Member) => Math.min(daysBetween(m.seen_on ?? m.joined_on, day), m.freeze_to && m.freeze_to <= day ? daysBetween(m.freeze_to, day) : Infinity);
@@ -169,6 +172,21 @@ export function followLists(members: Member[], day: string, absentAfter: number)
     ended: members.filter((m) => left(m) < 0).map((m) => ({ member: m, days: -left(m) })).sort((a, b) => a.days - b.days),
     absent: members.filter((m) => !isFrozen(m, day) && left(m) >= 0 && away(m) >= absentAfter).map((m) => ({ member: m, days: away(m) })).sort((a, b) => b.days - a.days)
   };
+}
+
+// Members who still come, but half as often as they used to, or less. The last two weeks are compared with the four weeks before them.
+// Days when nobody checked in at all don't count, so a holiday or a broken gate screen doesn't put everyone on the list.
+export type Rhythm = { opened: { before: number; lately: number }; visits: { member_id: string; before: number; lately: number }[]; away: string[] };
+export const RHYTHM = { lately: 14, before: 28, least: 8 };
+export function slowingDown(members: Member[], r: Rhythm, day: string, absentAfter: number): { ready: boolean; rows: FollowRow[] } {
+  if (r.opened.before < 14 || r.opened.lately < 7) return { ready: false, rows: [] };
+  const seen = new Map(r.visits.map((v) => [v.member_id, v])), away = new Set(r.away), absent = new Set(followLists(members, day, absentAfter).absent.map((x) => x.member.id));
+  const rows = members.flatMap((m) => {
+    const v = seen.get(m.id); if (!v || v.before < RHYTHM.least || m.ends < day || away.has(m.id) || absent.has(m.id)) return [];
+    const usual = (v.before / r.opened.before) * r.opened.lately;
+    return v.lately <= usual / 2 ? [{ member: m, days: v.lately, usual: Math.round(usual) }] : [];
+  });
+  return { ready: true, rows: rows.sort((a, b) => b.usual - b.days - (a.usual - a.days)) };
 }
 
 // Excel runs cells that start with = + - or @ as formulas, so typed text gets a ' in front.
