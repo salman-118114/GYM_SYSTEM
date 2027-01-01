@@ -14,7 +14,7 @@ const show = (r: GateResult | null): Shown => {
   return ({
     good: { kind: "good", title: `Welcome, ${first}`, text: "You're checked in. Have a good session.", mark }, warn: { kind: "warn", title: `Welcome, ${first}`, text: `You're checked in. ${DESK} when you have a minute.`, mark },
     repeat: { kind: "warn", title: `Hi ${first}`, text: `You already checked in at ${r.at}. If that wasn't you, please tell the front desk.`, mark }, bad: { kind: "bad", title: `Hi ${first}`, text: `${DESK} before you go in.`, mark },
-    unknown: { kind: "bad", title: "QR not recognised", text: `${DESK} for help.`, mark: "?" }, closed: { kind: "warn", title: "Check-in is off", text: `${DESK}.`, mark: "?" }
+    unknown: { kind: "bad", title: "QR not recognised", text: `${DESK} for help.`, mark: "?" }, club: { kind: "warn", title: `Hi ${first}`, text: "Not checked in. Add your gym pass in Racklane Club first, or see the front desk.", mark }, closed: { kind: "warn", title: "Check-in is off", text: `${DESK}.`, mark: "?" }
   } as Record<GateResult["outcome"], Shown>)[r.outcome];
 };
 const ICON: Record<Shown["kind"], IconName> = { good: "check", warn: "warn", bad: "cross" };

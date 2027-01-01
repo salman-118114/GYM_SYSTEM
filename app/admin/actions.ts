@@ -6,6 +6,7 @@ import * as a from "@/lib/accounts";
 import { attempt, isAdmin, startSession, tokenOf, visitor } from "@/lib/session";
 import { Stop } from "@/lib/store";
 import { SITE_URL } from "@/lib/brand";
+import { resetLink } from "@/lib/club";
 import { addDevice, alertAdmin, removeDevice } from "@/lib/alerts";
 import { connectWhatsApp, disconnectWhatsApp } from "@/lib/whatsapp";
 export const alertsOn = async (endpoint: string, test = false) => act(async () => { await addDevice(String(endpoint)); if (test) await alertAdmin(endpoint); });
@@ -21,3 +22,4 @@ export const setPlan = async (id: string, plan: string, until: string) => act(()
 export const setPaused = async (id: string, paused: boolean) => act(async () => { await a.setPaused(id, Boolean(paused)); });
 export const setDone = async (id: string, done: boolean) => act(async () => { await a.setDone(id, Boolean(done)); });
 export const makeReset = async (id: string) => act(async () => `${SITE_URL}/reset/${await a.makeReset(id)}`);
+export const makeClubReset = async (phone: string) => act(async () => `${SITE_URL}/club/reset/${await resetLink(String(phone))}`);

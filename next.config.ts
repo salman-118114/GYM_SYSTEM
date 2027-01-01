@@ -18,7 +18,7 @@ export default {
   async headers() {
     return [
       { source: "/:path*", headers },
-      ...["/p/:path*", "/gate/:path*", "/reset/:path*", "/admin/:path*", "/g/:slug/app/:path*"].map((source) => ({ source, headers: secret }))
+      ...["/p/:path*", "/gate/:path*", "/reset/:path*", "/club/reset/:path*", "/c/:path*", "/admin/:path*", "/g/:slug/app/:path*"].map((source) => ({ source, headers: secret }))
     ];
   }
 } satisfies NextConfig;

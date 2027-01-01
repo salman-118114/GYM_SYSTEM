@@ -32,3 +32,8 @@ function GymItem({ r, today }: { r: Row; today: string }) {
     <h3>After they pay you</h3><div className="admin-acts"><label>Plan<select className="text" value={plan} onChange={(e) => setPlan(e.target.value)}><option value="basic">Basic</option><option value="premium">Premium</option></select></label><label>Paid until<input className="text" type="date" min={today} value={until} onChange={(e) => setUntil(e.target.value)} /></label><button className="btn main" disabled={pending} onClick={() => run(() => act.setPlan(r.id, plan, until), ok("plan saved"))}>{r.plan === "trial" ? "Start plan" : "Save"}</button></div>
     {r.plan === "premium" && <PremiumSetup r={r} />}<ErrorText>{error}</ErrorText></div></details>;
 }
+export function AdminClub({ people }: { people: number }) {
+  const { run, pending, error } = useAct(), [link, setLink] = useState("");
+  return <section className="card" style={{ marginTop: 16 }}><h2>Racklane Club</h2><p className="note num">{plural(people, "person", "people")} joined.</p><form noValidate onSubmit={(e) => { e.preventDefault(); setLink(""); run(() => act.makeClubReset(String(new FormData(e.currentTarget).get("club-phone") ?? "")), setLink); }}><Field label="Someone forgot their password? Their mobile number" prefix="+91" name="club-phone" type="tel" autoComplete="off" /><ErrorText>{error}</ErrorText><button className="btn soft" style={{ marginTop: 12 }} disabled={pending}>New password link</button></form>
+    {link && <><p className="note" style={{ marginTop: 12 }}>Works once, for a day. Send it only to this same mobile number.</p><div className="linkbox"><code>{link}</code><CopyButton text={link} /></div></>}</section>;
+}
