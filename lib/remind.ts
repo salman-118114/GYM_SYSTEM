@@ -62,7 +62,7 @@ export async function tell(notes: Note[], now = new Date()) {
 export async function words(p: Who, endpoint: string, day: string) {
   await sql`delete from club_notes where at < now() - interval '4 hours'`;
   const [n] = await sql<{ title: string; body: string }[]>`delete from club_notes where id = (select id from club_notes where endpoint = ${endpoint} and person_id = ${p.id} order by id limit 1 for update skip locked) returning title, body`;
-  return n ?? reminder(p, day);
+  return n ? { ...n, tab: "crew" } : { ...(await reminder(p, day)), tab: "" };
 }
 // Sends to one phone. A phone that turned alerts off is forgotten; when turning them on, so is one we can't reach at all.
 export async function reach(personId: string, endpoint: string, first = false) {

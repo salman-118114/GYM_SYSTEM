@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Plate } from "@/components/roll";
 import { Qr } from "@/components/qr";
@@ -10,10 +10,13 @@ import { WEEK, days, stateOf, tally, weekday } from "@/lib/club-rules";
 import { alertKey } from "@/lib/alerts";
 import { crewOf, inviteCode, inviteOf } from "@/lib/crew";
 import { addDays, firstName, longDate, minuteOf, monthAfter, monthBefore, monthName, plural, rupees, shortDate, today, waLink } from "@/lib/rules";
+import { CATCH, Install } from "./install";
+import { CrewLine, Modules } from "./modules";
 import { CrewCard, CrewInvite, Reminder } from "./crew";
 import { Account, Door, GoButton, PlanForm, PlanSheet, ShareCard } from "./parts";
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: `${PRODUCT} Club: don't let your gym fee go to waste`, description: "Enter what you paid for your gym. See what each day is worth, and how much is cut when you miss one. Free, for any gym.", manifest: "/club/manifest" };
+export const metadata: Metadata = { title: `${PRODUCT} Club: don't let your gym fee go to waste`, description: "Enter what you paid for your gym. See what each day is worth, and how much is cut when you miss one. Free, for any gym.", manifest: "/club/manifest", icons: { icon: "/icon.svg", apple: "/club-apple-180.png" }, appleWebApp: { capable: true, title: PRODUCT, statusBarStyle: "default" } };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f0f0f0" };
 const LOOK = { style: "power", color: "#f5b301" };
 const Name = () => <Link className="club-name" href="/club">{PRODUCT} <b>Club</b></Link>;
 
@@ -33,18 +36,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
   const headline = t.over ? `${rupees(t.cut)} was cut` : `${rupees(plan.fee - t.cut)} is still yours`;
   const say = t.over ? `This plan ended on ${longDate(plan.ends)}. You used ${rupees(t.usedMoney)} of ${rupees(plan.fee)}.` : t.early ? `Your plan starts on ${longDate(plan.starts)}. Each day will be worth ${rupees(t.perDay)}.`
     : now === "went" ? "You went today. Nothing is cut." : now === "rest" ? "Today is your rest day. Nothing is cut." : `Go today, or ${rupees(t.perDay)} is cut at midnight.`;
-  return <Themed look={LOOK}><main className="pass club"><div className="club-top"><Name /></div>{asks}
-    <section className="pass-top"><Plate /><h1 className="num">{headline}</h1><p className="num">{say}</p>{waiting.length > 0 && <p className="club-waiting">{waiting.length > 2 ? `${waiting[0]} and ${waiting.length - 1} more` : waiting.join(" and ")} {waiting.length > 1 ? "are" : "is"} waiting for you.</p>}
+  const plans = <PlanSheet today={day} plan={{ fee: plan.fee, starts: plan.starts, ends: plan.ends, rest: plan.rest, before: plan.before }} counted={plan.counted_from} over={t.over} next={known && known.starts > plan.ends ? known : null} />;
+  return <Themed look={LOOK}><script dangerouslySetInnerHTML={{ __html: CATCH }} /><main className="pass club"><div className="club-top"><Name /></div>{asks}
+    <Modules today={<><section className="pass-top"><Plate /><h1 className="num">{headline}</h1><p className="num">{say}</p>{waiting.length > 0 && <p className="club-waiting">{waiting.length > 2 ? `${waiting[0]} and ${waiting.length - 1} more` : waiting.join(" and ")} {waiting.length > 1 ? "are" : "is"} waiting for you.</p>}
       {!t.over && !t.early && <GoButton went={now === "went"} gate={gate.has(day)} yesterday={state(ago) === "cut" ? rupees(t.perDay) : ""} />}</section>
-    <section className="card club-fee num"><h2>Your {rupees(plan.fee)}</h2><div className="fee-bar" aria-hidden="true"><i className="used" style={{ width: share(t.usedMoney) }} /><i className="cut" style={{ width: share(t.cut) }} /></div>
+    <Install link={`${SITE_URL}/club`} /><Reminder appKey={appKey} />
+      <section className="card club-fee num"><h2>Your {rupees(plan.fee)}</h2><div className="fee-bar" aria-hidden="true"><i className="used" style={{ width: share(t.usedMoney) }} /><i className="cut" style={{ width: share(t.cut) }} /></div>
       <dl><div className="used"><dt>Used</dt><dd>{rupees(t.usedMoney)}</dd><dd>{plural(t.used, "day")}</dd></div><div className="cut"><dt>Cut</dt><dd>{rupees(t.cut)}</dd><dd>{plural(t.missed, "day")}</dd></div><div className="left"><dt>To come</dt><dd>{rupees(t.left)}</dd><dd>{plural(t.daysLeft, "day")}</dd></div></dl></section>
     <div className="club-two num"><section className="tile"><h2>One visit costs you</h2><p className="value">{t.perVisit === null ? "–" : rupees(t.perVisit)}</p><p>{t.over ? plural(t.visits, "visit") : `Go once more and it's ${rupees(t.nextVisit)}`}</p></section><section className="tile"><h2>In a row</h2><p className="value">{t.streak}</p><p>{t.streak ? `gym ${t.streak === 1 ? "day" : "days"} without a miss` : t.over ? "This plan is over" : "Go today to start"}</p></section></div>
-    <CrewCard crew={crew} day={day} minute={minuteOf(new Date())} site={SITE_URL} /><Reminder appKey={appKey} />
-    <section className="card club-month num"><header><h2>{monthName(month)} {month.slice(0, 4)}</h2>{month > lo && <Link className="btn soft" scroll={false} href={`/club?m=${monthBefore(month)}`}>Earlier</Link>}{month < hi && <Link className="btn soft" scroll={false} href={`/club?m=${monthAfter(month)}`}>Later</Link>}</header>
+      {t.over && plans}{crew && <CrewLine name={crew.name} text={crew.mates.length < 2 ? "Only you so far. Invite a friend." : `${crew.mates.filter((m) => m.now === "went").length} of ${crew.mates.length} went today`} />}</>}
+      crew={<CrewCard crew={crew} day={day} minute={minuteOf(new Date())} site={SITE_URL} />}
+      days={<><section className="card club-month num"><header><h2>{monthName(month)} {month.slice(0, 4)}</h2>{month > lo && <Link className="btn soft" scroll={false} href={`/club?tab=days&m=${monthBefore(month)}`}>Earlier</Link>}{month < hi && <Link className="btn soft" scroll={false} href={`/club?tab=days&m=${monthAfter(month)}`}>Later</Link>}</header>
       <ol className="days">{WEEK.map((w) => <li key={w} className="wk" aria-hidden="true">{w}</li>)}{all.map((d, i) => { const s = state(d); return <li key={d} className={`${s} ${d === day ? "now" : ""}`} style={i ? undefined : { gridColumnStart: weekday(d) + 1 }}><span className="sr">{shortDate(d)}: {WORD[s]}</span><b aria-hidden="true">{+d.slice(8)}</b>{(s === "cut" || s === "went") && <small aria-hidden="true">{s === "cut" ? `−${rupees(t.perDay)}` : "✓"}</small>}</li>; })}</ol>
-      <p className="note">Each gym day is worth about {rupees(t.perDay)}.{plan.rest.length > 0 && ` Rest days: ${plan.rest.slice().sort().map((r) => WEEK[r]).join(", ")}.`}</p></section>
-    <section className="card club-qr"><h2>Your QR</h2><div className="code"><Qr text={`${SITE_URL}/c/${p.code}`} label="Your Racklane Club QR code" /></div><p className="note">{p.gym ? `Scan it at the gate of ${p.gym}. Your visit is counted by itself.` : "Friends can scan it to see how you're doing. They see your first name, visits and misses, never what you paid."}</p></section>
+      <p className="note">Each gym day is worth about {rupees(t.perDay)}.{plan.rest.length > 0 && ` Rest days: ${plan.rest.slice().sort().map((r) => WEEK[r]).join(", ")}.`}</p></section>{!t.over && plans}</>}
+      me={<><section className="card club-qr"><h2>Your QR</h2><div className="code"><Qr text={`${SITE_URL}/c/${p.code}`} label="Your Racklane Club QR code" /></div><p className="note">{p.gym ? `Scan it at the gate of ${p.gym}. Your visit is counted by itself.` : "Friends can scan it to see how you're doing. They see your first name, visits and misses, never what you paid."}</p></section>
     <ShareCard name={firstName(p.name)} perVisit={t.perVisit === null ? "" : rupees(t.perVisit)} visits={t.visits} missed={t.missed} streak={t.streak} site={SITE_URL.replace(/^https?:\/\//, "") + "/club"} link={`${SITE_URL}/club?via=${mine}`} />
-    <PlanSheet today={day} plan={{ fee: plan.fee, starts: plan.starts, ends: plan.ends, rest: plan.rest, before: plan.before }} counted={plan.counted_from} over={t.over} next={known && known.starts > plan.ends ? known : null} />
-    <Account gym={p.gym} /></main><Toaster /></Themed>;
+        <Install link={`${SITE_URL}/club`} always /><Account gym={p.gym} /></>} /></main><Toaster /></Themed>;
 }

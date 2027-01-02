@@ -1,3 +1,4 @@
 import { PRODUCT } from "@/lib/brand";
-// Lets the Club be saved to a phone's home screen. iPhones only give reminders to saved pages.
-export const GET = () => Response.json({ name: `${PRODUCT} Club`, short_name: "Club", id: "/club", start_url: "/club", scope: "/club", display: "standalone", background_color: "#101012", theme_color: "#101012", icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }] }, { headers: { "Content-Type": "application/manifest+json" } });
+const icon = (file: string, size: number, purpose: string) => ({ src: `/${file}.png`, sizes: `${size}x${size}`, type: "image/png", purpose });
+// Lets the Club be added to a phone's home screen and open like an app. iPhones only give notifications to apps added this way.
+export const GET = () => Response.json({ name: `${PRODUCT} Club`, short_name: PRODUCT, description: "See what each gym day is worth, and go with your friends.", id: "/club", start_url: "/club", scope: "/club", display: "standalone", orientation: "portrait", lang: "en-IN", background_color: "#f0f0f0", theme_color: "#f0f0f0", icons: [icon("club-192", 192, "any"), icon("club-512", 512, "any"), icon("club-mask-512", 512, "maskable")] }, { headers: { "Content-Type": "application/manifest+json" } });

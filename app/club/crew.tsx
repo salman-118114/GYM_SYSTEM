@@ -6,6 +6,7 @@ import { WEEK } from "@/lib/club-rules";
 import type { Crew, Mate } from "@/lib/crew";
 import { clockText, minuteText, plural, waLink } from "@/lib/rules";
 import * as act from "./actions";
+import { installed } from "./install";
 
 const NOW: Record<Mate["now"], string> = { went: "Went today", today: "Not yet today", rest: "Rest day", cut: "Missed", next: "Plan not started", old: "Plan not started", out: "No plan running", none: "No plan added yet" };
 const DAY: Record<Mate["now"], string> = { went: "went", today: "not yet", rest: "rest day", cut: "missed", next: "to come", old: "before the Club", out: "no plan", none: "no plan" };
@@ -48,8 +49,8 @@ function GoingAt({ crew, day, minute }: { crew: Crew; day: string; minute: numbe
       <label className="field" htmlFor="going-at">What time?</label><select id="going-at" className="text" value={chosen} onChange={(e) => setAt(Number(e.target.value))}>{times.map((t) => <option key={t} value={t}>{minuteText(t)}</option>)}</select><ErrorText>{a.error}</ErrorText><button className="btn main go" disabled={a.pending}>{a.pending ? "Saving…" : "Tell my crew"}</button></form></Sheet>}</div>;
 }
 export function CrewInvite({ from, crew, mine }: { from: string; crew: { name: string; code: string; people: number }; mine: string }) {
-  const a = useAct();
-  return <section className="card club-asks"><h2>{from} invited you to {crew.name}</h2><p className="note num">{mine ? `You're in ${mine} now. Leave it first if you want to join this one.` : `${plural(crew.people, "person", "people")} in it. They'll see your first name, the days you went or missed, your row of days, and when you say you're going. Never your fee.`}</p>{!mine && <button className="btn main" disabled={a.pending} onClick={() => a.run(() => act.joinCrew(crew.code), () => toast(`You're in ${crew.name}`))}>{a.pending ? "Joining…" : "Join the crew"}</button>}<ErrorText>{a.error}</ErrorText></section>;
+  const a = useAct(), router = useRouter();
+  return <section className="card club-asks"><h2>{from} invited you to {crew.name}</h2><p className="note num">{mine ? `You're in ${mine} now. Leave it first if you want to join this one.` : `${plural(crew.people, "person", "people")} in it. They'll see your first name, the days you went or missed, your row of days, and when you say you're going. Never your fee.`}</p>{!mine && <button className="btn main" disabled={a.pending} onClick={() => a.run(() => act.joinCrew(crew.code), () => { toast(`You're in ${crew.name}`); router.replace("/club?tab=crew"); })}>{a.pending ? "Joining…" : "Join the crew"}</button>}<ErrorText>{a.error}</ErrorText></section>;
 }
 
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 5), bytes = (t: string) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
@@ -75,8 +76,8 @@ export function Reminder({ appKey }: { appKey: string }) {
   }
   const change = (h: number) => { const old = hour; setHour(h); if (state === "on") a.run(async () => { const s = await current(), r = s ? await act.remindMe(s.endpoint, h, false) : { ok: false as const, error: "Turn the reminder off and on again." }; if (!r.ok) setHour(old); return r; }, () => toast(`Reminder moved to ${at(h)}`)); };
   const stop = () => a.run(async () => { const s = await current(), r = s ? await act.remindOff(s.endpoint) : { ok: true as const, data: undefined }; if (r.ok) await s?.unsubscribe(); return r; }, () => { setState("off"); toast("Reminder is off on this phone"); });
-  if (!state) return null;
+  if (!state || state === "iphone") return null; // on an iPhone the "Get the Club app" card comes first
   const can = state === "on" || state === "off";
-  return <section className="card club-remind"><h2>{state === "on" ? `Reminder at ${at(hour)}` : "Get a reminder on your phone"}</h2><p className="note">{state === "iphone" ? "On an iPhone, first tap Share, then Add to Home Screen. Open the Club from there, sign in, and turn this on." : state === "none" ? "This browser can't show reminders. Open the Club in Chrome." : "One message on a gym day, only if you haven't gone yet. Your crew can reach you too: a push, or when someone is going."}</p>
+  return <section className={`card club-remind ${state}`}><h2>{state === "on" ? `Reminder at ${at(hour)}` : state === "off" && installed() ? "Turn on notifications" : "Get a reminder on your phone"}</h2><p className="note">{state === "none" ? "This browser can't show reminders. Open the Club in Chrome." : "One message on a gym day, only if you haven't gone yet. Your crew can reach you too: a push, or when someone is going."}</p>
     {can && <div className="remind-acts"><label className="sr" htmlFor="remind-hour">What time?</label><select id="remind-hour" className="text" value={hour} disabled={a.pending || busy} onChange={(e) => change(Number(e.target.value))}>{HOURS.map((h) => <option key={h} value={h}>{at(h)}</option>)}</select>{state === "on" ? <button className="btn soft" disabled={a.pending} onClick={stop}>Turn off</button> : <button className="btn main" disabled={a.pending || busy} onClick={start}>{busy || a.pending ? "Turning on…" : "Remind me"}</button>}</div>}{busy && <p className="note" role="status" style={{ marginTop: 8 }}>The first time can take up to a minute.</p>}<ErrorText>{a.error}</ErrorText></section>;
 }
