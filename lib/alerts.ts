@@ -18,18 +18,22 @@ export async function addDevice(endpoint: string) {
   await sql`insert into admin_devices (endpoint) values (${endpoint}) on conflict do nothing`;
 }
 export const removeDevice = (endpoint: string) => sql`delete from admin_devices where endpoint = ${String(endpoint)}`;
+// Only the browsers' own alert services. Anyone can join the Club, so this keeps our server from being sent to other addresses.
+const HOSTS = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*(push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com))$/;
+export function alertHost(endpoint: string) { try { const u = new URL(endpoint); return u.protocol === "https:" && !u.port && !u.username && HOSTS.test(u.hostname) && endpoint.length < 1000; } catch { return false; } }
+export async function push(endpoint: string, seconds = 14400): Promise<"sent" | "gone" | "failed"> {
+  const k = await key(), secret = createPrivateKey({ key: k.jwk, format: "jwk" });
+  const body = `${b64('{"typ":"JWT","alg":"ES256"}')}.${b64(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: SITE_URL }))}`;
+  try {
+    const r = await fetch(endpoint, { method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000), headers: { TTL: String(seconds), Urgency: "high", Authorization: `vapid t=${body}.${b64(sign("sha256", Buffer.from(body), { key: secret, dsaEncoding: "ieee-p1363" }))}, k=${k.open}` } });
+    if (r.status === 404 || r.status === 410) return "gone"; // alerts were turned off on that device
+    if (!r.ok) console.error("Alert refused", r.status, (await r.text()).slice(0, 200));
+    return r.ok ? "sent" : "failed";
+  } catch (e) { console.error("Alert not sent", (e as Error).message); return "failed"; }
+}
 // Returns how many devices were reached.
 export async function alertAdmin(only?: string) {
-  const to = await sql`select endpoint from admin_devices ${only ? sql`where endpoint = ${only}` : sql``}`; if (!to.length) return 0;
-  const k = await key(), secret = createPrivateKey({ key: k.jwk, format: "jwk" });
-  const sent = await Promise.all(to.map(async ({ endpoint }) => {
-    const body = `${b64('{"typ":"JWT","alg":"ES256"}')}.${b64(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: SITE_URL }))}`;
-    try {
-      const r = await fetch(endpoint, { method: "POST", signal: AbortSignal.timeout(10_000), headers: { TTL: "86400", Urgency: "high", Authorization: `vapid t=${body}.${b64(sign("sha256", Buffer.from(body), { key: secret, dsaEncoding: "ieee-p1363" }))}, k=${k.open}` } });
-      if (r.status === 404 || r.status === 410) await removeDevice(endpoint); // alerts were turned off on that device
-      else if (!r.ok) console.error("Alert refused", r.status, (await r.text()).slice(0, 200));
-      return r.ok;
-    } catch (e) { console.error("Alert not sent", (e as Error).message); return false; }
-  }));
-  return sent.filter(Boolean).length;
+  const to = await sql`select endpoint from admin_devices ${only ? sql`where endpoint = ${only}` : sql``}`;
+  const got = await Promise.all(to.map(async ({ endpoint }) => { const r = await push(endpoint, 86400); if (r === "gone") await removeDevice(endpoint); return r === "sent"; }));
+  return got.filter(Boolean).length;
 }

@@ -2,6 +2,7 @@
 import { sql } from "./db";
 import type { Gym } from "./accounts";
 import { checkPayments, checkRefunds } from "./online";
+import { sendReminders } from "./remind";
 import { askApproval, queueReminders, sendWaiting } from "./whatsapp";
 const safely = async (what: string, work: () => Promise<unknown>) => { try { await work(); } catch (e) { console.error(`${what}:`, (e as Error).message); } };
 export async function tick(now = new Date()) {
@@ -16,9 +17,9 @@ export async function tick(now = new Date()) {
   await safely("Online payments", () => checkPayments());
   await safely("WhatsApp messages", () => sendWaiting(now));
 }
-let busy = false;
+// Each job has its own turn, so a slow payment check never holds up the Club's reminders.
+const everyMinute = (what: string, work: () => Promise<unknown>) => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; await safely(what, work); busy = false; }, 60_000); };
 export function startJobs() {
-  const store = globalThis as unknown as { gymJobs?: NodeJS.Timeout };
-  if (store.gymJobs) return;
-  store.gymJobs = setInterval(async () => { if (busy) return; busy = true; try { await tick(); } catch (e) { console.error("Jobs:", (e as Error).message); } finally { busy = false; } }, 60_000);
+  const store = globalThis as unknown as { gymJobs?: NodeJS.Timeout[] };
+  store.gymJobs ??= [everyMinute("Jobs", () => tick()), everyMinute("Club reminders", () => sendReminders())];
 }

@@ -7,7 +7,7 @@ import * as s from "../lib/store";
 import { days, planEnd, stateOf, tally, weekday, type ClubPlan } from "../lib/club-rules";
 import { addDays, today } from "../lib/rules";
 import { scan } from "../app/gate/[token]/actions";
-const phones: string[] = [];
+const phones: string[] = [], from = "test-" + key(); // a new address each run, so repeated runs don't lock each other out
 after(async () => { if (phones.length) await sql`delete from club_people where phone in ${sql(phones)}`; await finish(); });
 const phone = () => { const p = "8" + String(Math.floor(Math.random() * 1e9)).padStart(9, "0"); phones.push(p); return p; };
 const joined = async (name = "Ravi Kumar") => { const p = phone(), token = await c.join({ name, phone: p, password: "correct-horse" }); return { phone: p, token, me: (await c.personBy(token))! }; };
@@ -38,10 +38,10 @@ test("joining and signing in refuse wrong details, and lock after too many tries
   const a = await joined("ravi kumar"); assert.equal(a.me.name, "Ravi Kumar"); assert.match(a.me.code, /^[A-Z0-9]{12}$/);
   await assert.rejects(c.join({ name: "Ravi", phone: "+91 " + a.phone, password: "another-one" }), /already in the Club/);
   await assert.rejects(c.join({ name: "Ravi", phone: "123", password: "another-one" }), /10-digit/); await assert.rejects(c.join({ name: "Ravi", phone: "9876543210", password: "short" }), /8 characters/);
-  assert.ok(await c.personBy(await c.enter(a.phone, "correct-horse", "t1")));
+  assert.ok(await c.personBy(await c.enter(a.phone, "correct-horse", from)));
   await c.leave(a.token); assert.equal(await c.personBy(a.token), null);
-  for (let i = 0; i < 8; i++) await assert.rejects(c.enter(a.phone, "wrong-password", "t1"), /isn't right/);
-  await assert.rejects(c.enter(a.phone, "correct-horse", "t1"), /Too many tries/);
+  for (let i = 0; i < 8; i++) await assert.rejects(c.enter(a.phone, "wrong-password", from), /isn't right/);
+  await assert.rejects(c.enter(a.phone, "correct-horse", from), /Too many tries/);
 });
 test("a plan is checked, and correcting it keeps the days already counted", async () => {
   const { me } = await joined(), day = "2027-03-10", f = { fee: 3000, starts: "2027-03-01", ends: "2027-03-30", rest: [], before: 3, fresh: true };
@@ -75,7 +75,7 @@ test("a gym's own role can't read the Club, a password link works once, and dele
   for (const t of ["club_people", "club_plans", "club_visits", "club_sessions"]) await assert.rejects(g.db((tx) => tx`select * from ${tx(t)}`), /permission denied/);
   const link = await c.resetLink(a.phone); assert.equal(await c.personBy(link), null, "a password link is not a sign-in");
   await c.useClubReset(link, "brand-new-pass"); assert.equal(await c.personBy(a.token), null); await assert.rejects(c.useClubReset(link, "brand-new-pass"), /used or is too old/);
-  assert.ok(await c.enter(a.phone, "brand-new-pass", "t2")); await assert.rejects(c.resetLink("9000000001"), /Nobody/);
+  assert.ok(await c.enter(a.phone, "brand-new-pass", from)); await assert.rejects(c.resetLink("9000000001"), /Nobody/);
   await c.savePlan(a.me.id, { fee: 1000, starts: today(), ends: addDays(today(), 29), rest: [], before: 0, fresh: true }); await c.mark(a.me.id, "today", true); await c.removePerson(a.me.id);
   assert.equal((await sql`select 1 from club_plans where person_id = ${a.me.id} union all select 1 from club_visits where person_id = ${a.me.id}`).length, 0); assert.equal(await c.publicPerson(a.me.code), undefined);
 });

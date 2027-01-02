@@ -23,6 +23,9 @@ export const monthBefore = (month: string) => addDays(month + "-01", -1).slice(0
 export const monthAfter = (month: string) => addDays(month + "-01", 32).slice(0, 7);
 export const clock = (at: Date | string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(at));
 export const clockText = (time: string) => { const [h, m] = time.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`; };
+// Minutes after midnight in India, and back to words.
+export const minuteOf = (at: Date) => { const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at).split(":").map(Number); return h * 60 + m; };
+export const minuteText = (at: number) => clockText(`${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`);
 export const endsWhen = (days: number) => (days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`);
 export const isDay = (day: unknown): day is string => typeof day === "string" && /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(utc(day)) && new Date(utc(day)).toISOString().slice(0, 10) === day;
 

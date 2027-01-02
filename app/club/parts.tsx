@@ -5,13 +5,14 @@ import { WEEK, gymDays, planEnd } from "@/lib/club-rules";
 import { daysBetween, isDay, plural, rupees, wholeNumber } from "@/lib/rules";
 import * as act from "./actions";
 
-export function Door({ help }: { help: string }) {
+export function Door({ help, via, invite }: { help: string; via: string; invite: { from: string; crew: string } | null }) {
   const [old, setOld] = useState(false), { run, pending, error, setError } = useAct();
-  return <><h1>{old ? "Welcome back" : "What is your gym really costing you?"}</h1><p className="lead">{old ? "Sign in to your Club." : "Enter your fee and see it day by day. Free, and it works with any gym."}</p>
-    <form key={String(old)} noValidate onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget), t = (k: string) => String(d.get(k) ?? ""); run(() => (old ? act.enter(t("phone"), t("password")) : act.join({ name: t("name"), phone: t("phone"), password: t("password"), website: t("website") })), () => { location.href = "/club"; }); }}>
+  const next = invite?.crew ? `/club?via=${via}` : "/club";
+  return <>{invite && <p className="club-invited">{invite.crew ? <>{invite.from} invited you to the crew <b>{invite.crew}</b></> : <><b>{invite.from}</b> is in the Club</>}</p>}<h1>{old ? "Welcome back" : "What is your gym really costing you?"}</h1><p className="lead">{old ? "Sign in to your Club." : "Enter your fee and see it day by day. Free, and it works with any gym."}</p>
+    <form key={String(old)} noValidate onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget), t = (k: string) => String(d.get(k) ?? ""); run(() => (old ? act.enter(t("phone"), t("password")) : act.join({ name: t("name"), phone: t("phone"), password: t("password"), website: t("website"), via })), () => { location.href = next; }); }}>
       {!old && <Field label="Your name" name="name" autoComplete="name" />}<Field label="Mobile number" prefix="+91" name="phone" type="tel" autoComplete="tel-national" /><Field label={old ? "Password" : "Choose a password"} name="password" type="password" autoComplete={old ? "current-password" : "new-password"} />
       {!old && <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="sr" />}
-      <ErrorText>{error}</ErrorText><button className="btn main go" disabled={pending}>{pending ? "One moment…" : old ? "Sign in" : "Join the Club"}</button></form>
+      <ErrorText>{error}</ErrorText><button className="btn main go" disabled={pending}>{pending ? "One moment…" : old ? "Sign in" : "Join the Club"}</button>{!old && invite?.crew && <p className="note" style={{ marginTop: 12 }}>You also join the crew. They see your first name, the days you went or missed, your row of days, and when you say you&apos;re going. Never your fee.</p>}</form>
     <p style={{ marginTop: 16 }}><button type="button" className="linklike" onClick={() => { setError(""); setOld(!old); }}>{old ? "New here? Join the Club" : "Already in? Sign in"}</button></p>
     {old && help && <p><a className="linklike" href={help} target="_blank" rel="noreferrer">Forgot your password? Message us</a></p>}</>;
 }

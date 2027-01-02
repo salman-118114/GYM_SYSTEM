@@ -16,10 +16,10 @@ async function open(personId: string, kind: "in" | "reset", length: number) {
   await sql`insert into club_sessions (token_hash, person_id, kind, expires_at) values (${hashToken(token)}, ${personId}, ${kind}, now() + ${length + " days"}::interval)`;
   return token;
 }
-export async function join(f: { name: string; phone: string; password: string }) {
+export async function join(f: { name: string; phone: string; password: string }, byFriend = false) {
   const name = personName(f.name), phone = cleanPhone(f.phone), bad = nameProblem(name) || phoneProblem(phone) || passwordProblem(String(f.password ?? ""));
   if (bad) throw new Stop(bad);
-  const [p] = await sql`insert into club_people (name, phone, password_hash, code) values (${name}, ${phone}, ${await hashSecret(f.password)}, ${newCode()}) on conflict (phone) do nothing returning id`;
+  const [p] = await sql`insert into club_people (name, phone, password_hash, code, by_friend) values (${name}, ${phone}, ${await hashSecret(f.password)}, ${newCode()}, ${byFriend}) on conflict (phone) do nothing returning id`;
   if (!p) throw new Stop("This mobile number is already in the Club. Sign in instead.");
   return open(p.id, "in", DAYS);
 }
@@ -106,9 +106,20 @@ export async function gateCode(read: string, gymId: string): Promise<{ code: str
   const [p] = await sql`select p.name, m.code from club_people p left join members m on m.id = p.member_id and m.code = p.member_code and m.gym_id = ${gymId} where p.code = ${code}`;
   return !p ? { code } : p.code ? { code: p.code } : { code: "", stranger: p.name };
 }
-export const publicPerson = async (code: string) => (/^[A-Z0-9]{12}$/.test(code) ? (await sql<Pick<Person, "id" | "name" | "member_id">[]>`select p.id, p.name, m.id as member_id from club_people p left join members m on m.id = p.member_id and m.code = p.member_code where p.code = ${code}`)[0] : undefined);
+export const publicPerson = async (code: string) => (/^[A-Z0-9]{12}$/.test(code) ? (await sql<(Pick<Person, "id" | "name" | "member_id"> & { invite: string })[]>`select p.id, p.name, p.invite, m.id as member_id from club_people p left join members m on m.id = p.member_id and m.code = p.member_code where p.code = ${code}`)[0] : undefined);
 
-export const clubCount = async () => (await sql`select count(*)::int as n from club_people`)[0].n as number;
+// Totals for the admin page, never a name or a fee. A person's fourth week is days 22 to 28, counted from the day they joined.
+export type ClubNumbers = { people: number; week: number; fourth: number; fourthOf: number; firstFourth: string | null; friends: number; crews: number; crewPeople: number; reminders: number };
+export async function clubNumbers(day = today()): Promise<ClubNumbers> {
+  const [n] = await sql<ClubNumbers[]>`with p as (select id, member_id, member_code, by_friend, (created_at at time zone 'Asia/Kolkata')::date as joined from club_people),
+    v as (select person_id, day from club_visits union select p.id, (c.at at time zone 'Asia/Kolkata')::date from p join members m on m.id = p.member_id and m.code = p.member_code join checkins c on c.member_id = m.id where c.result in ('good', 'warn'))
+    select count(*)::int as people, count(*) filter (where by_friend)::int as friends, count(*) filter (where joined + 28 <= ${day}::date)::int as "fourthOf", min(joined) + 28 as "firstFourth",
+      count(*) filter (where exists (select 1 from v where v.person_id = p.id and v.day > ${day}::date - 7 and v.day <= ${day}::date))::int as week,
+      count(*) filter (where joined + 28 <= ${day}::date and exists (select 1 from v where v.person_id = p.id and v.day between p.joined + 21 and p.joined + 27))::int as fourth,
+      (select count(distinct person_id) from club_devices)::int as reminders, (select count(*) from club_crew_people)::int as "crewPeople",
+      (select count(*) from (select 1 from club_crew_people group by crew_id having count(*) > 1) c)::int as crews from p`;
+  return n;
+}
 export async function resetLink(phoneTyped: string) {
   const [p] = await sql`select id from club_people where phone = ${cleanPhone(phoneTyped)}`;
   if (!p) throw new Stop("Nobody in the Club has this mobile number.");
@@ -122,4 +133,7 @@ export async function useClubReset(token: string, password: string) {
   await sql`update club_people set password_hash = ${hash} where id = ${s.person_id}`;
   await sql`delete from club_sessions where person_id = ${s.person_id}`;
 }
-export const removePerson = (id: string) => sql`delete from club_people where id = ${id}`;
+export async function removePerson(id: string) {
+  await sql`delete from club_people where id = ${id}`;
+  await sql`delete from club_crews c where not exists (select 1 from club_crew_people m where m.crew_id = c.id)`;
+}
