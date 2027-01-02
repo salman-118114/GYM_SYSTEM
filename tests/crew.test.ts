@@ -68,4 +68,4 @@ test("a reminder goes out once, at the chosen hour, only on a gym day not yet us
   await r.remindMe(a.me.id, a.token, end, hour, at("2027-03-16", hour - 1)); answer = 410; assert.equal(await send("2027-03-17", hour), 1); assert.equal(await r.reminderAt(a.me.id, end), null, "a phone that turned alerts off is forgotten");
   await r.remindMe(a.me.id, a.token, end, hour); assert.equal(await r.reach(a.me.id, end, true), false); assert.equal(await r.reminderAt(a.me.id, end), null, "never says it is on when the phone can't be reached");
 });
-test("a gym's own role can't read crews or phones", async () => { const g = await newGym(); for (const t of ["club_crews", "club_crew_people", "club_devices", "club_pushes", "club_going", "club_notes"]) await assert.rejects(g.db((tx) => tx`select * from ${tx(t)}`), /permission denied/); });
+test("a gym's own role can't read crews or phones", async () => { const g = await newGym(); for (const t of ["club_crews", "club_crew_people", "club_devices", "club_pushes", "club_going", "club_notes", "club_moves", "club_promises", "club_rescues"]) await assert.rejects(g.db((tx) => tx`select * from ${tx(t)}`), /permission denied/); });

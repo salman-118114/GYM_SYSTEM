@@ -43,11 +43,12 @@ export const keepIn = async (token: string) => { (await cookies()).set("club", t
 export const currentPerson = cache(async () => { const t = await clubToken(); return t ? personBy(t) : null; });
 
 export const planOf = async (personId: string) => (await sql<(ClubPlan & { id: string })[]>`select id, fee, starts, ends, rest, counted_from, before from club_plans where person_id = ${personId} order by created_at desc limit 1`)[0];
-// The days this person went: the ones they tapped, and the ones their gym's gate saw.
+// The days this person went: the ones they tapped, and the ones their gym's gate saw. `moved` are rest days with a finished walk, run or workout.
 export async function daysWent(p: Pick<Person, "id" | "member_id">) {
-  const rows = await sql<{ day: string; gate: boolean }[]>`select day, false as gate from club_visits where person_id = ${p.id}
-    union all select distinct (at at time zone 'Asia/Kolkata')::date, true from checkins where member_id = ${p.member_id} and result in ('good', 'warn')`;
-  return { went: new Set(rows.map((r) => r.day)), gate: new Set(rows.filter((r) => r.gate).map((r) => r.day)) };
+  const [rows, moves] = await Promise.all([sql<{ day: string; gate: boolean }[]>`select day, false as gate from club_visits where person_id = ${p.id}
+    union all select distinct (at at time zone 'Asia/Kolkata')::date, true from checkins where member_id = ${p.member_id} and result in ('good', 'warn')`,
+    sql`select day from club_moves where person_id = ${p.id} and done_at is not null`]);
+  return { moved: new Set(moves.map((r) => r.day as string)), went: new Set(rows.map((r) => r.day)), gate: new Set(rows.filter((r) => r.gate).map((r) => r.day)) };
 }
 export type PlanForm = { fee: number; starts: string; ends: string; rest: number[]; before: number; fresh: boolean };
 export async function savePlan(personId: string, f: PlanForm, day = today()) {

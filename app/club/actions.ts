@@ -6,6 +6,8 @@ import * as c from "@/lib/club";
 import * as crew from "@/lib/crew";
 import * as r from "@/lib/remind";
 import * as go from "@/lib/together";
+import * as mv from "@/lib/move";
+import { setPromise } from "@/lib/promise";
 import { attempt, visitor } from "@/lib/session";
 import { Stop } from "@/lib/store";
 const mine = <T>(work: (p: c.Person) => Promise<T>) => attempt(async () => {
@@ -35,6 +37,10 @@ export const pushMate = async (id: string) => mine((p) => go.pushMate(p.id, Stri
 export const setGoing = async (when: "today" | "tomorrow", at: number) => mine(async (p) => send(await go.setGoing(p.id, when === "tomorrow" ? "tomorrow" : "today", Number(at))));
 export const joinGoing = async (id: string) => mine(async (p) => send(await go.joinGoing(p.id, String(id))));
 export const notGoing = async () => mine(async (p) => send(await go.notGoing(p.id)));
+export const startMove = async (kind: string) => mine((p) => mv.startMove(p, String(kind)));
+export const finishMove = async () => mine((p) => mv.finishMove(p.id));
+export const stopMove = async () => mine(async (p) => { await mv.stopMove(p.id); });
+export const promise = async (which: "this" | "next", days: number) => mine((p) => setPromise(p, which === "next" ? "next" : "this", Number(days)));
 export const reminderAt = async (endpoint: string) => attempt(async () => { const p = await c.currentPerson(); return p ? r.reminderAt(p.id, String(endpoint)) : null; });
 export const remindMe = async (endpoint: string, hour: number, first: boolean) => attempt(async () => {
   const p = await c.currentPerson(); if (!p) throw new Stop("You've been signed out. Please sign in again.");

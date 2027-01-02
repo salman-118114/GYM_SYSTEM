@@ -3,6 +3,7 @@ import { sql } from "./db";
 import type { Gym } from "./accounts";
 import { checkPayments, checkRefunds } from "./online";
 import { sendReminders } from "./remind";
+import { friendsJob } from "./together";
 import { askApproval, queueReminders, sendWaiting } from "./whatsapp";
 const safely = async (what: string, work: () => Promise<unknown>) => { try { await work(); } catch (e) { console.error(`${what}:`, (e as Error).message); } };
 export async function tick(now = new Date()) {
@@ -21,5 +22,5 @@ export async function tick(now = new Date()) {
 const everyMinute = (what: string, work: () => Promise<unknown>) => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; await safely(what, work); busy = false; }, 60_000); };
 export function startJobs() {
   const store = globalThis as unknown as { gymJobs?: NodeJS.Timeout[] };
-  store.gymJobs ??= [everyMinute("Jobs", () => tick()), everyMinute("Club reminders", () => sendReminders())];
+  store.gymJobs ??= [everyMinute("Jobs", () => tick()), everyMinute("Club reminders", () => sendReminders()), everyMinute("Club friends", () => friendsJob())];
 }

@@ -3,36 +3,38 @@ import { sql } from "./db";
 import { allowed } from "./accounts";
 import { newCode } from "./codes";
 import { daysWent, planOf, type Person } from "./club";
-import { days, stateOf, tally, weekday, type DayState } from "./club-rules";
+import { awayFor, stateOf, tally, weekOf, type DayState } from "./club-rules";
 import { addDays, clean, firstName, minuteOf, today } from "./rules";
 import { Stop } from "./store";
 
 export const CREW_MOST = 8;
 export type Going = { day: string; at: number; past: boolean; withId: string | null };
-// `push`: "can" while it may still help, "done" when you already did it today.
-export type Mate = { going: Going | null; push: "" | "can" | "done"; id: string; name: string; me: boolean; now: DayState | "none"; week: (DayState | "none")[]; went: number; missed: number; streak: number };
-export type Crew = { name: string; code: string; lead: boolean; waiting: string[]; mates: Mate[]; went: number; missed: number };
+// `push`: "can" while it may still help, "done" when you already did it today, "worked" when they went after it.
+export type Mate = { going: Going | null; push: "" | "can" | "done" | "worked"; promise: number; away: { missed: number; since: string } | null; id: string; name: string; me: boolean; now: DayState | "none"; week: (DayState | "none")[]; went: number; missed: number; streak: number };
+export type Crew = { name: string; code: string; lead: boolean; waiting: string[]; last: { name: string; me: boolean; done: number; target: number }[]; mates: Mate[]; went: number; missed: number };
 const busy = async (id: string) => { if (!(await allowed(`club-crew:${id}`, 20, 60))) throw new Stop("Too many tries. Please wait an hour."); };
 const crewId = async (id: string) => (await sql`select crew_id from club_crew_people where person_id = ${id}`)[0]?.crew_id as string | undefined;
-export const weekOf = (day: string) => { const monday = addDays(day, -((weekday(day) + 6) % 7)); return days(monday, addDays(monday, 6)); };
+export const AWAY = 3; // gym days missed in a row before the crew is told
 
 export async function crewOf(personId: string, day = today(), minute = minuteOf(new Date())): Promise<Crew | null> {
   const id = await crewId(personId); if (!id) return null;
-  const [[crew], rows, plans, pushes] = await Promise.all([sql`select name, code from club_crews where id = ${id}`, sql<Pick<Person, "id" | "name" | "member_id">[]>`select p.id, p.name, m.id as member_id from club_crew_people c join club_people p on p.id = c.person_id left join members m on m.id = p.member_id and m.code = p.member_code where c.crew_id = ${id} order by c.joined_at`,
+  const week = weekOf(day), before = weekOf(addDays(day, -7)), [[crew], rows, plans, pushes, promises] = await Promise.all([sql`select name, code from club_crews where id = ${id}`, sql<Pick<Person, "id" | "name" | "member_id">[]>`select p.id, p.name, m.id as member_id from club_crew_people c join club_people p on p.id = c.person_id left join members m on m.id = p.member_id and m.code = p.member_code where c.crew_id = ${id} order by c.joined_at`,
     sql`select g.person_id, g.day, g.at, g.with_id from club_going g join club_crew_people c on c.person_id = g.person_id where c.crew_id = ${id} and g.day >= ${day}`,
-    sql`select from_id, to_id from club_pushes where day = ${day} and (from_id = ${personId} or to_id = ${personId})`]);
+    sql`select from_id, to_id from club_pushes where day = ${day} and (from_id = ${personId} or to_id = ${personId})`,
+    sql`select r.person_id, r.week, r.days from club_promises r join club_crew_people c on c.person_id = r.person_id where c.crew_id = ${id} and r.week in ${sql([week[0], before[0]])}`]);
   if (!crew) return null;
-  const week = weekOf(day), mates = await Promise.all(rows.map(async (p): Promise<Mate> => {
+  const last: Crew["last"] = [], mates = await Promise.all(rows.map(async (p): Promise<Mate> => {
     const plan = await planOf(p.id), g = plans.find((x) => x.person_id === p.id);
     const going: Going | null = g ? { day: g.day, at: g.at, past: g.day === day && g.at < minute, withId: rows.some((x) => x.id === g.with_id) ? g.with_id : null } : null;
-    const base = { id: p.id, name: firstName(p.name), me: p.id === personId, going, push: "" as Mate["push"] };
+    const base = { id: p.id, name: firstName(p.name), me: p.id === personId, going, push: "" as Mate["push"], promise: (promises.find((x) => x.person_id === p.id && x.week === week[0])?.days ?? 0) as number, away: null as Mate["away"] };
     if (!plan) return { ...base, now: "none", week: week.map(() => "none"), went: 0, missed: 0, streak: 0 };
-    const { went } = await daysWent(p), states = week.map((d) => stateOf(plan, went, d, day)), now = stateOf(plan, went, day, day);
+    const { went, moved } = await daysWent(p), states = week.map((d) => stateOf(plan, went, d, day, moved)), now = stateOf(plan, went, day, day, moved), away = awayFor(plan, went, day, moved);
+    const old = promises.find((x) => x.person_id === p.id && x.week === before[0]); if (old) last.push({ name: base.name, me: base.me, target: old.days, done: before.filter((d) => went.has(d)).length });
     // Someone who already went, or said a time that is still ahead, doesn't need a push.
-    const push = base.me || now !== "today" ? "" : pushes.some((x) => x.from_id === personId && x.to_id === p.id) ? "done" : going?.day === day && !going.past ? "" : "can";
-    return { ...base, push, going: now === "went" && going?.day === day ? null : going, now, week: states, went: states.filter((s) => s === "went").length, missed: states.filter((s) => s === "cut").length, streak: tally(plan, went, day).streak };
+    const pushed = pushes.some((x) => x.from_id === personId && x.to_id === p.id), push = pushed && now === "went" ? "worked" : base.me || now !== "today" ? "" : pushed ? "done" : going?.day === day && !going.past ? "" : "can";
+    return { ...base, push, away: away.missed >= AWAY && (now === "today" || now === "rest") ? away : null, going: now === "went" && going?.day === day ? null : going, now, week: states, went: states.filter((s) => s === "went").length, missed: states.filter((s) => s === "cut").length, streak: tally(plan, went, day).streak };
   }));
-  return { name: crew.name, code: crew.code, lead: rows[0]?.id === personId, waiting: mates.filter((m) => pushes.some((x) => x.from_id === m.id && x.to_id === personId)).map((m) => m.name), mates, went: mates.reduce((n, m) => n + m.went, 0), missed: mates.reduce((n, m) => n + m.missed, 0) };
+  return { name: crew.name, code: crew.code, lead: rows[0]?.id === personId, waiting: mates.filter((m) => pushes.some((x) => x.from_id === m.id && x.to_id === personId)).map((m) => m.name), last, mates, went: mates.reduce((n, m) => n + m.went, 0), missed: mates.reduce((n, m) => n + m.missed, 0) };
 }
 export async function startCrew(personId: string, typed: string) {
   const name = clean(typed, 60); if (name.length < 2 || name.length > 30) throw new Stop("Give your crew a name, from 2 to 30 letters.");

@@ -4,7 +4,7 @@ import { sql } from "./db";
 import { allowed } from "./accounts";
 import { crewOf, type Mate } from "./crew";
 import { tell, type Note } from "./remind";
-import { addDays, dayOf, minuteOf, minuteText } from "./rules";
+import { addDays, dayOf, firstName, minuteOf, minuteText } from "./rules";
 import { Stop } from "./store";
 
 const inCrew = async (me: string, now: Date) => { const c = await crewOf(me, dayOf(now), minuteOf(now)); if (!c) throw new Stop("You're not in a crew any more."); return { ...c, self: c.mates.find((m) => m.me)! }; };
@@ -55,3 +55,25 @@ export async function notGoing(me: string, now = new Date()): Promise<Note[]> {
   const notes = await letGo(me, self.name, mates, "isn't going any more"); if (!g || g.past) return [];
   return g.withId && mates.some((m) => m.id === g.withId) ? [...notes, { to: g.withId, title: `${self.name} isn't going any more`, body: `You're still down for ${minuteText(g.at)}.` }] : notes;
 }
+
+// Runs every minute by day. Whoever pushed someone hears that it worked, whether the visit was tapped or seen at a gym's gate.
+export async function thankPushers(now = new Date()): Promise<Note[]> {
+  const m = minuteOf(now), day = dayOf(now); if (m < 300 || m >= 1380) return [];
+  const rows = await sql`update club_pushes x set thanked = true from club_people t left join members g on g.id = t.member_id and g.code = t.member_code
+    where x.day = ${day} and not x.thanked and t.id = x.to_id and (exists (select 1 from club_visits v where v.person_id = t.id and v.day = ${day})
+      or exists (select 1 from checkins c where c.member_id = g.id and c.result in ('good', 'warn') and (c.at at time zone 'Asia/Kolkata')::date = ${day}))
+      and (select crew_id from club_crew_people where person_id = x.from_id) = (select crew_id from club_crew_people where person_id = x.to_id) returning x.from_id, t.name`;
+  return rows.map((r) => ({ to: r.from_id, title: `Your push worked. ${firstName(r.name)} went!`, body: "That visit is thanks to you." }));
+}
+// Once a day per crew, in the morning, so there's time to act. Each run of missed days is told once, and never while the person has said they're going.
+export async function rescues(now = new Date()): Promise<Note[]> {
+  const m = minuteOf(now), day = dayOf(now), notes: Note[] = []; if (m < 540 || m >= 1260) return [];
+  const crews = await sql`update club_crews c set checked_on = ${day} where checked_on is distinct from ${day} and (select count(*) from club_crew_people p where p.crew_id = c.id) > 1 returning (select person_id from club_crew_people p where p.crew_id = c.id order by joined_at limit 1) as person_id`;
+  for (const { person_id } of crews) try {
+    const away: Mate[] = [], mates = (await crewOf(person_id, day, m))?.mates ?? [];
+    for (const x of mates) if (x.away && x.now === "today" && !(x.going && !x.going.past)) { const [fresh] = await sql`insert into club_rescues (person_id, since) values (${x.id}, ${x.away.since}) on conflict (person_id) do update set since = excluded.since where club_rescues.since <> excluded.since returning 1`; if (fresh) away.push(x); }
+    for (const to of mates) { const who = away.filter((x) => x.id !== to.id); if (who.length) notes.push({ to: to.id, title: who.length > 1 ? `${who.length} friends need a push` : `${who[0].name} missed ${who[0].away!.missed} gym days in a row`, body: who.length > 1 ? `Bring ${who.map((x) => x.name).join(" and ")} back.` : "Send a push and bring your friend back." }); }
+  } catch (e) { console.error("Crew rescue:", (e as Error).message); }
+  return notes;
+}
+export const friendsJob = async (now = new Date()) => { await tell([...(await thankPushers(now)), ...(await rescues(now))], now); };

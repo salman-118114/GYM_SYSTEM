@@ -2,14 +2,14 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CopyButton, ErrorText, Field, Sheet, toast, useAct } from "@/components/ui";
-import { WEEK } from "@/lib/club-rules";
+import { WEEK, weekday } from "@/lib/club-rules";
 import type { Crew, Mate } from "@/lib/crew";
 import { clockText, minuteText, plural, waLink } from "@/lib/rules";
 import * as act from "./actions";
 import { installed } from "./install";
 
-const NOW: Record<Mate["now"], string> = { went: "Went today", today: "Not yet today", rest: "Rest day", cut: "Missed", next: "Plan not started", old: "Plan not started", out: "No plan running", none: "No plan added yet" };
-const DAY: Record<Mate["now"], string> = { went: "went", today: "not yet", rest: "rest day", cut: "missed", next: "to come", old: "before the Club", out: "no plan", none: "no plan" };
+const NOW: Record<Mate["now"], string> = { went: "Went today", today: "Not yet today", rest: "Rest day", cut: "Missed", next: "Plan not started", old: "Plan not started", out: "No plan running", none: "No plan added yet", won: "Rest day, moved anyway" };
+const DAY: Record<Mate["now"], string> = { went: "went", today: "not yet", rest: "rest day", cut: "missed", next: "to come", old: "before the Club", out: "no plan", none: "no plan", won: "rest day, moved" };
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 export function CrewCard({ crew, site, day, minute }: { crew: Crew | null; site: string; day: string; minute: number }) {
   // Friends change things while this page sits in the background, so it looks again when it's opened.
@@ -20,8 +20,10 @@ export function CrewCard({ crew, site, day, minute }: { crew: Crew | null; site:
   const link = `${site}/club?via=${crew.code}`, done = crew.mates.filter((m) => m.now === "went").length, full = crew.mates.length >= 8;
   return <section className="card club-crew num"><h2>{crew.name}</h2><p className="note">{crew.mates.length < 2 ? "It's only you so far. Invite someone you train with." : `${done} of ${crew.mates.length} went today. This week: ${plural(crew.went, "visit")}, ${crew.missed} missed.`}</p>
     {crew.mates.length > 1 && <GoingAt crew={crew} day={day} minute={minute} />}
-    <ul>{crew.mates.map((m) => <li key={m.id}><div className="mate"><strong>{m.name}{m.me && " (you)"}</strong><span className={m.now}>{NOW[m.now]}{m.streak > 1 && `, ${m.streak} in a row`}</span></div>
-      <ol className="week">{m.week.map((s, i) => <li key={i} className={s}><span className="sr">{WEEK[ORDER[i]]}: {DAY[s]}</span><i aria-hidden="true">{s === "went" ? "✓" : s === "cut" ? "✕" : WEEK[ORDER[i]][0]}</i></li>)}</ol>
+    {crew.last.length > 0 && [1, 2].includes(weekday(day)) && <div className="crew-last"><h3>Last week&apos;s promises</h3>{crew.last.map((l, i) => <p key={i} className={l.done >= l.target ? "kept" : ""}><span>{l.name}{l.me && " (you)"}</span><span>{l.done} of {l.target}{l.done >= l.target && ", kept"}</span></p>)}</div>}
+    <ul>{crew.mates.map((m) => <li key={m.id}><div className="mate"><strong>{m.name}{m.me && " (you)"}</strong><span className={m.away ? "away" : m.now}>{m.away ? `Missed ${m.away.missed} in a row` : NOW[m.now]}{!m.away && m.streak > 1 && `, ${m.streak} in a row`}</span></div>
+      <ol className="week">{m.week.map((s, i) => <li key={i} className={s}><span className="sr">{WEEK[ORDER[i]]}: {DAY[s]}</span><i aria-hidden="true">{s === "went" || s === "won" ? "✓" : s === "cut" ? "✕" : WEEK[ORDER[i]][0]}</i></li>)}</ol>
+      {m.promise > 0 && <p className={`mate-promise ${m.went >= m.promise ? "kept" : ""}`}>{m.went >= m.promise ? `Kept the promise: ${m.went} of ${m.promise}` : `Promised ${plural(m.promise, "day")}: ${m.went} done`}</p>}
       {!m.me && <MateActs m={m} me={crew.mates.find((x) => x.me)!} day={day} lead={crew.mates.find((x) => x.id === m.going?.withId)} />}
       {edit && crew.lead && !m.me && <button className="linklike" onClick={() => setOpen(m)}>Remove {m.name}</button>}</li>)}</ul>
     {full ? <p className="note">Your crew is full.</p> : <div className="crew-acts"><a className="btn main" href={waLink("", `Join my gym crew "${crew.name}" on Racklane Club. We see who goes and who misses. It's free: ${link}`)} target="_blank" rel="noreferrer">Invite on WhatsApp</a><CopyButton text={link}>Copy invite link</CopyButton></div>}
@@ -36,7 +38,7 @@ function MateActs({ m, me, day, lead }: { m: Mate; me: Mate; day: string; lead?:
   if (!g && !m.push) return null;
   return <div className="mate-acts">{g && <p>{g.past ? `Said ${minuteText(g.at)}, not there yet` : `Going ${whenText(g, day)}${together ? ", with you" : lead ? `, with ${lead.name}` : ""}`}</p>}
     {canJoin && <button className="btn main" disabled={a.pending} onClick={() => a.run(() => act.joinGoing(m.id), () => toast(`You're going with ${m.name}`))}>I&apos;m in</button>}
-    {m.push === "can" && <button className="btn soft" disabled={a.pending} onClick={() => a.run(() => act.pushMate(m.id), (told) => toast(told ? `${m.name}'s phone just got your push` : `${m.name} will see it in the Club`))}>Push {m.name}</button>}{m.push === "done" && <p>You pushed {m.name} today</p>}<ErrorText>{a.error}</ErrorText></div>;
+    {m.push === "can" && <button className={`btn ${m.away ? "main" : "soft"}`} disabled={a.pending} onClick={() => a.run(() => act.pushMate(m.id), (told) => toast(told ? `${m.name}'s phone just got your push` : `${m.name} will see it in the Club`))}>Push {m.name}</button>}{m.push === "worked" && <p className="worked">{m.name} went after your push</p>}{m.push === "done" && <p>You pushed {m.name} today</p>}<ErrorText>{a.error}</ErrorText></div>;
 }
 function GoingAt({ crew, day, minute }: { crew: Crew; day: string; minute: number }) {
   const me = crew.mates.find((m) => m.me)!, g = me.going && !me.going.past ? me.going : null, a = useAct(), [open, setOpen] = useState(false);
@@ -50,7 +52,7 @@ function GoingAt({ crew, day, minute }: { crew: Crew; day: string; minute: numbe
 }
 export function CrewInvite({ from, crew, mine }: { from: string; crew: { name: string; code: string; people: number }; mine: string }) {
   const a = useAct(), router = useRouter();
-  return <section className="card club-asks"><h2>{from} invited you to {crew.name}</h2><p className="note num">{mine ? `You're in ${mine} now. Leave it first if you want to join this one.` : `${plural(crew.people, "person", "people")} in it. They'll see your first name, the days you went or missed, your row of days, and when you say you're going. Never your fee.`}</p>{!mine && <button className="btn main" disabled={a.pending} onClick={() => a.run(() => act.joinCrew(crew.code), () => { toast(`You're in ${crew.name}`); router.replace("/club?tab=crew"); })}>{a.pending ? "Joining…" : "Join the crew"}</button>}<ErrorText>{a.error}</ErrorText></section>;
+  return <section className="card club-asks"><h2>{from} invited you to {crew.name}</h2><p className="note num">{mine ? `You're in ${mine} now. Leave it first if you want to join this one.` : `${plural(crew.people, "person", "people")} in it. They'll see your first name, the days you went or missed, your row of days, your weekly promise, and when you say you're going. They're told if you miss 3 gym days in a row. Never your fee.`}</p>{!mine && <button className="btn main" disabled={a.pending} onClick={() => a.run(() => act.joinCrew(crew.code), () => { toast(`You're in ${crew.name}`); router.replace("/club?tab=crew"); })}>{a.pending ? "Joining…" : "Join the crew"}</button>}<ErrorText>{a.error}</ErrorText></section>;
 }
 
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 5), bytes = (t: string) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
